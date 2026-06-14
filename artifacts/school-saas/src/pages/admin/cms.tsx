@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -8,15 +8,25 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
+import { RichMarkdownEditor } from "@/components/cms/RichMarkdownEditor";
 import {
   FileText, Plus, Search, Globe, Archive, Edit2, Trash2, Eye,
-  Megaphone, BookOpen, Star, Layout, Newspaper, CheckCircle,
-  EyeOff, MoreVertical, Calendar, Tag, User, Clock, Filter,
+  Megaphone, BookOpen, Star, Layout, Newspaper,
+  EyeOff, Calendar, Tag, User, Clock, Filter, Image as ImageIcon,
+  Settings, ChevronRight, BarChart2,
+  History, Copy, RotateCcw, X, Folder,
+  HelpCircle, Navigation, ArrowUp, ArrowDown,
 } from "lucide-react";
 
-type CmsType = "post" | "article" | "announcement" | "testimonial" | "page";
-type CmsStatus = "draft" | "published" | "archived";
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+type CmsType = "post" | "article" | "announcement" | "testimonial" | "page" | "faq" | "nav";
+type CmsStatus = "draft" | "published" | "archived" | "scheduled";
 
 interface CmsItem {
   id: string;
@@ -30,34 +40,93 @@ interface CmsItem {
   tags: string;
   coverImageUrl: string | null;
   publishedAt: string | null;
+  metaTitle: string;
+  metaDescription: string;
+  ogImageUrl: string;
+  canonicalUrl: string;
+  isFeatured: boolean;
+  scheduledAt: string | null;
+  sortOrder: number;
+  viewCount: number;
+  categoryId: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  createdAt: string;
+}
+
+interface Media {
+  id: string;
+  title: string;
+  url: string;
+  mimeType: string | null;
+  createdAt: string;
+}
+
+interface Revision {
+  id: string;
+  contentId: string;
+  snapshot: string;
+  createdAt: string;
+  createdBy: string | null;
+}
+
+interface NavLink { label: string; url: string; }
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
 const TYPE_META: Record<CmsType, { label: string; icon: React.ElementType; color: string; bg: string }> = {
-  post:         { label: "Blog Post",     icon: Newspaper,   color: "text-blue-700",   bg: "bg-blue-100" },
-  article:      { label: "Help Article",  icon: BookOpen,    color: "text-purple-700", bg: "bg-purple-100" },
-  announcement: { label: "Announcement",  icon: Megaphone,   color: "text-amber-700",  bg: "bg-amber-100" },
-  testimonial:  { label: "Testimonial",   icon: Star,        color: "text-pink-700",   bg: "bg-pink-100" },
-  page:         { label: "Page",          icon: Layout,      color: "text-green-700",  bg: "bg-green-100" },
+  post:         { label: "Blog Post",    icon: Newspaper,   color: "text-blue-700",   bg: "bg-blue-100" },
+  article:      { label: "Help Article", icon: BookOpen,    color: "text-purple-700", bg: "bg-purple-100" },
+  announcement: { label: "Announcement", icon: Megaphone,   color: "text-amber-700",  bg: "bg-amber-100" },
+  testimonial:  { label: "Testimonial",  icon: Star,        color: "text-pink-700",   bg: "bg-pink-100" },
+  page:         { label: "Page",         icon: Layout,      color: "text-green-700",  bg: "bg-green-100" },
+  faq:          { label: "FAQ",          icon: HelpCircle,  color: "text-teal-700",   bg: "bg-teal-100" },
+  nav:          { label: "Navigation",   icon: Navigation,  color: "text-indigo-700", bg: "bg-indigo-100" },
 };
 
 const STATUS_META: Record<CmsStatus, { label: string; color: string }> = {
   draft:     { label: "Draft",     color: "bg-gray-100 text-gray-700" },
   published: { label: "Published", color: "bg-green-100 text-green-700" },
   archived:  { label: "Archived",  color: "bg-yellow-100 text-yellow-700" },
+  scheduled: { label: "Scheduled", color: "bg-blue-100 text-blue-700" },
 };
 
-const ALL_TYPES: { value: string; label: string }[] = [
-  { value: "all", label: "All Types" },
-  { value: "post", label: "Blog Posts" },
-  { value: "article", label: "Help Articles" },
-  { value: "announcement", label: "Announcements" },
-  { value: "testimonial", label: "Testimonials" },
-  { value: "page", label: "Pages" },
-];
+const SIDEBAR_SECTIONS = [
+  { id: "content",   label: "Content",       icon: FileText },
+  { id: "media",     label: "Media Library", icon: ImageIcon },
+  { id: "categories", label: "Categories",   icon: Folder },
+  { id: "navigation", label: "Navigation",   icon: Navigation },
+  { id: "settings",  label: "Settings",      icon: Settings },
+] as const;
+type SidebarSection = typeof SIDEBAR_SECTIONS[number]["id"];
 
-const EMPTY_FORM = { type: "post" as CmsType, title: "", body: "", excerpt: "", author: "", tags: "", coverImageUrl: "" };
+const EMPTY_FORM = {
+  type: "post" as CmsType,
+  title: "",
+  body: "",
+  excerpt: "",
+  author: "",
+  tags: "",
+  coverImageUrl: "",
+  metaTitle: "",
+  metaDescription: "",
+  ogImageUrl: "",
+  canonicalUrl: "",
+  isFeatured: false,
+  scheduledAt: "",
+  sortOrder: 0,
+  categoryId: "",
+  status: "draft" as CmsStatus,
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function timeAgo(date: string) {
   const diff = (Date.now() - new Date(date).getTime()) / 1000;
@@ -68,30 +137,32 @@ function timeAgo(date: string) {
   return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+// ─── Sub-components ──────────────────────────────────────────────────────────
+
 function StatsRow({ items }: { items: CmsItem[] }) {
   const counts = {
     total: items.length,
     published: items.filter((i) => i.status === "published").length,
     draft: items.filter((i) => i.status === "draft").length,
-    byType: Object.fromEntries(
-      Object.keys(TYPE_META).map((k) => [k, items.filter((i) => i.type === k).length])
-    ),
+    archived: items.filter((i) => i.status === "archived").length,
+    scheduled: items.filter((i) => i.status === "scheduled").length,
   };
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
       {[
-        { label: "Total Items", value: counts.total, icon: FileText, color: "#1e3a5f" },
-        { label: "Published", value: counts.published, icon: Globe, color: "#16a34a" },
-        { label: "Drafts", value: counts.draft, icon: Edit2, color: "#d97706" },
-        { label: "Archived", value: counts.total - counts.published - counts.draft, icon: Archive, color: "#6b7280" },
+        { label: "Total",     value: counts.total,     icon: FileText,     color: "#1e3a5f" },
+        { label: "Published", value: counts.published,  icon: Globe,        color: "#16a34a" },
+        { label: "Drafts",    value: counts.draft,      icon: Edit2,        color: "#d97706" },
+        { label: "Scheduled", value: counts.scheduled,  icon: Calendar,     color: "#2563eb" },
+        { label: "Archived",  value: counts.archived,   icon: Archive,      color: "#6b7280" },
       ].map((s) => (
-        <div key={s.label} className="bg-white rounded-2xl border shadow-sm p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${s.color}18` }}>
-            <s.icon size={18} style={{ color: s.color }} />
+        <div key={s.label} className="bg-white rounded-xl border shadow-sm p-3 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${s.color}18` }}>
+            <s.icon size={15} style={{ color: s.color }} />
           </div>
           <div>
-            <p className="text-2xl font-bold leading-none">{s.value}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">{s.label}</p>
+            <p className="text-xl font-bold leading-none">{s.value}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{s.label}</p>
           </div>
         </div>
       ))}
@@ -99,21 +170,614 @@ function StatsRow({ items }: { items: CmsItem[] }) {
   );
 }
 
+// ─── FAQ Editor ───────────────────────────────────────────────────────────────
+
+function FaqEditor({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  let parsed: { question: string; answer: string } = { question: "", answer: "" };
+  try { parsed = JSON.parse(value) || parsed; } catch {}
+
+  function update(field: "question" | "answer", v: string) {
+    onChange(JSON.stringify({ ...parsed, [field]: v }));
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label>Question <span className="text-red-500">*</span></Label>
+        <Input
+          placeholder="What is the question?"
+          value={parsed.question}
+          onChange={(e) => update("question", e.target.value)}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label>Answer <span className="text-red-500">*</span></Label>
+        <Textarea
+          placeholder="Write the answer here…"
+          value={parsed.answer}
+          onChange={(e) => update("answer", e.target.value)}
+          rows={6}
+          className="resize-y"
+        />
+      </div>
+    </div>
+  );
+}
+
+// ─── Nav Editor ───────────────────────────────────────────────────────────────
+
+function NavLinkEditor({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  let links: NavLink[] = [];
+  try { links = JSON.parse(value) || []; } catch {}
+
+  function update(updated: NavLink[]) {
+    onChange(JSON.stringify(updated));
+  }
+
+  function addLink() {
+    update([...links, { label: "", url: "" }]);
+  }
+
+  function removeLink(idx: number) {
+    update(links.filter((_, i) => i !== idx));
+  }
+
+  function setLink(idx: number, field: keyof NavLink, val: string) {
+    update(links.map((l, i) => i === idx ? { ...l, [field]: val } : l));
+  }
+
+  function moveLink(idx: number, dir: -1 | 1) {
+    const next = [...links];
+    const target = idx + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[idx], next[target]] = [next[target], next[idx]];
+    update(next);
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">Define navigation links (label + URL). Use arrows to reorder. Stored as structured JSON.</p>
+      <div className="space-y-2">
+        {links.map((link, idx) => (
+          <div key={idx} className="flex items-center gap-1.5">
+            {/* Reorder controls */}
+            <div className="flex flex-col gap-0 shrink-0">
+              <button
+                type="button"
+                disabled={idx === 0}
+                onClick={() => moveLink(idx, -1)}
+                className="h-4 w-5 flex items-center justify-center rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-20 disabled:cursor-not-allowed"
+                title="Move up"
+              >
+                <ArrowUp size={10} />
+              </button>
+              <button
+                type="button"
+                disabled={idx === links.length - 1}
+                onClick={() => moveLink(idx, 1)}
+                className="h-4 w-5 flex items-center justify-center rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-20 disabled:cursor-not-allowed"
+                title="Move down"
+              >
+                <ArrowDown size={10} />
+              </button>
+            </div>
+            <Input
+              placeholder="Label"
+              value={link.label}
+              onChange={(e) => setLink(idx, "label", e.target.value)}
+              className="flex-1"
+            />
+            <Input
+              placeholder="https://…"
+              value={link.url}
+              onChange={(e) => setLink(idx, "url", e.target.value)}
+              className="flex-1"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0 text-red-400 hover:text-red-600 hover:bg-red-50 shrink-0"
+              onClick={() => removeLink(idx)}
+            >
+              <X size={13} />
+            </Button>
+          </div>
+        ))}
+      </div>
+      <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={addLink}>
+        <Plus size={13} /> Add Link
+      </Button>
+    </div>
+  );
+}
+
+// ─── Media Picker Dialog ──────────────────────────────────────────────────────
+
+function MediaPickerDialog({
+  open,
+  onOpenChange,
+  media,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  media: Media[];
+  onPick: (url: string) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ImageIcon size={16} className="text-[#1e3a5f]" /> Pick from Media Library
+          </DialogTitle>
+        </DialogHeader>
+        {media.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-6 text-center">No media yet. Add some in the Media Library section.</p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 max-h-72 overflow-y-auto py-1">
+            {media.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className="group relative rounded-lg overflow-hidden border hover:border-blue-400 transition-colors"
+                onClick={() => { onPick(m.url); onOpenChange(false); }}
+              >
+                <img
+                  src={m.url}
+                  alt={m.title}
+                  className="w-full h-20 object-cover"
+                  onError={(e) => { (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='80'%3E%3Crect fill='%23f3f4f6' width='100' height='80'/%3E%3Ctext x='50' y='45' text-anchor='middle' fill='%239ca3af' font-size='10'%3EURL%3C/text%3E%3C/svg%3E"; }}
+                />
+                <p className="text-[10px] text-center p-1 truncate text-muted-foreground">{m.title}</p>
+              </button>
+            ))}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Revision Drawer ──────────────────────────────────────────────────────────
+
+function RevisionDrawer({
+  open,
+  onOpenChange,
+  contentId,
+  onRestored,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  contentId: string | null;
+  onRestored: () => void;
+}) {
+  const { toast } = useToast();
+  const [revisions, setRevisions] = useState<Revision[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [restoring, setRestoring] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open && contentId) {
+      setLoading(true);
+      fetch(`/api/cms/content/${contentId}/revisions`)
+        .then((r) => r.json())
+        .then((d) => setRevisions(Array.isArray(d) ? d : []))
+        .catch(() => {})
+        .finally(() => setLoading(false));
+    }
+  }, [open, contentId]);
+
+  async function restore(revisionId: string) {
+    if (!contentId) return;
+    setRestoring(revisionId);
+    try {
+      const r = await fetch(`/api/cms/content/${contentId}/revisions/restore/${revisionId}`, { method: "POST" });
+      if (!r.ok) throw new Error(await r.text());
+      toast({ title: "Revision restored" });
+      onRestored();
+      onOpenChange(false);
+    } catch (err) {
+      toast({ title: "Restore failed", description: String(err), variant: "destructive" });
+    }
+    setRestoring(null);
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-80 sm:w-96">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <History size={16} /> Version History
+          </SheetTitle>
+        </SheetHeader>
+        <div className="mt-4 space-y-2 overflow-y-auto max-h-[calc(100vh-120px)]">
+          {loading ? (
+            <div className="space-y-2">
+              {[1,2,3].map(i => <Skeleton key={i} className="h-16 rounded-xl" />)}
+            </div>
+          ) : revisions.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-6 text-center">No revisions yet. Revisions are created when you save changes.</p>
+          ) : (
+            revisions.map((rev) => {
+              let snap: { title?: string; status?: string } = {};
+              try { snap = JSON.parse(rev.snapshot); } catch {}
+              return (
+                <div key={rev.id} className="bg-gray-50 rounded-xl border p-3 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium truncate">{snap.title || "Untitled"}</p>
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <Clock size={10} /> {timeAgo(rev.createdAt)}
+                        {rev.createdBy && <> · {rev.createdBy}</>}
+                      </p>
+                    </div>
+                    {snap.status && (
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${STATUS_META[snap.status as CmsStatus]?.color || ""}`}>
+                        {STATUS_META[snap.status as CmsStatus]?.label || snap.status}
+                      </span>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 w-full gap-1 text-xs"
+                    disabled={restoring === rev.id}
+                    onClick={() => restore(rev.id)}
+                  >
+                    <RotateCcw size={11} />
+                    {restoring === rev.id ? "Restoring…" : "Restore this version"}
+                  </Button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ─── Categories Panel ────────────────────────────────────────────────────────
+
+function CategoriesPanel() {
+  const { toast } = useToast();
+  const [cats, setCats] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newName, setNewName] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/cms/categories");
+      if (r.ok) setCats(await r.json());
+    } catch {}
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function add() {
+    if (!newName.trim()) { toast({ title: "Name is required", variant: "destructive" }); return; }
+    setAdding(true);
+    try {
+      const r = await fetch("/api/cms/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newName.trim(), description: newDesc.trim() || undefined }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      setNewName("");
+      setNewDesc("");
+      toast({ title: "Category created" });
+      load();
+    } catch (err) {
+      toast({ title: "Failed", description: String(err), variant: "destructive" });
+    }
+    setAdding(false);
+  }
+
+  async function del(id: string, name: string) {
+    if (!confirm(`Delete category "${name}"?`)) return;
+    try {
+      await fetch(`/api/cms/categories/${id}`, { method: "DELETE" });
+      toast({ title: "Deleted" });
+      load();
+    } catch {}
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Categories</h2>
+          <p className="text-sm text-muted-foreground">Organise your content with named categories</p>
+        </div>
+      </div>
+
+      {/* Add form */}
+      <div className="bg-white rounded-xl border p-4 space-y-3">
+        <p className="text-sm font-medium">Add Category</p>
+        <div className="flex gap-2">
+          <Input
+            placeholder="Category name…"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") add(); }}
+          />
+          <Input
+            placeholder="Description (optional)"
+            value={newDesc}
+            onChange={(e) => setNewDesc(e.target.value)}
+          />
+          <Button onClick={add} disabled={adding} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white shrink-0">
+            <Plus size={14} />
+          </Button>
+        </div>
+      </div>
+
+      {/* List */}
+      {loading ? (
+        <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
+      ) : cats.length === 0 ? (
+        <div className="bg-white rounded-xl border py-12 text-center">
+          <Folder size={32} className="mx-auto mb-2 text-gray-300" />
+          <p className="text-sm text-muted-foreground">No categories yet</p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border divide-y overflow-hidden">
+          {cats.map((cat) => (
+            <div key={cat.id} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 group">
+              <div className="w-7 h-7 rounded-lg bg-[#1e3a5f]/10 flex items-center justify-center shrink-0">
+                <Folder size={13} className="text-[#1e3a5f]" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium">{cat.name}</p>
+                <p className="text-[11px] text-muted-foreground font-mono">/{cat.slug}</p>
+              </div>
+              {cat.description && <p className="text-xs text-muted-foreground hidden sm:block">{cat.description}</p>}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100"
+                onClick={() => del(cat.id, cat.name)}
+              >
+                <Trash2 size={13} />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Media Library Panel ──────────────────────────────────────────────────────
+
+function MediaLibraryPanel() {
+  const { toast } = useToast();
+  const [media, setMedia] = useState<Media[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newUrl, setNewUrl] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/cms/media");
+      if (r.ok) setMedia(await r.json());
+    } catch {}
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function add() {
+    if (!newUrl.trim()) { toast({ title: "URL is required", variant: "destructive" }); return; }
+    setAdding(true);
+    try {
+      const r = await fetch("/api/cms/media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: newUrl.trim(), title: newTitle.trim() || newUrl.trim() }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      setNewUrl(""); setNewTitle("");
+      setAddOpen(false);
+      toast({ title: "Media added" });
+      load();
+    } catch (err) {
+      toast({ title: "Failed", description: String(err), variant: "destructive" });
+    }
+    setAdding(false);
+  }
+
+  async function del(id: string) {
+    if (!confirm("Delete this media entry?")) return;
+    await fetch(`/api/cms/media/${id}`, { method: "DELETE" });
+    toast({ title: "Deleted" });
+    load();
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Media Library</h2>
+          <p className="text-sm text-muted-foreground">Store image URLs for use in your content</p>
+        </div>
+        <Button onClick={() => setAddOpen(true)} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5">
+          <Plus size={14} /> Add Media
+        </Button>
+      </div>
+
+      {/* Add dialog */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Add Media</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label>Image URL <span className="text-red-500">*</span></Label>
+              <Input placeholder="https://…" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Title</Label>
+              <Input placeholder="Descriptive title…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+            </div>
+            {newUrl && (
+              <img
+                src={newUrl}
+                alt="Preview"
+                className="w-full h-32 object-cover rounded-lg border"
+                onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+              />
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button onClick={add} disabled={adding} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white">
+              {adding ? "Adding…" : "Add Media"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Grid */}
+      {loading ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {[1,2,3,4].map(i => <Skeleton key={i} className="h-36 rounded-xl" />)}
+        </div>
+      ) : media.length === 0 ? (
+        <div className="bg-white rounded-xl border py-16 text-center">
+          <ImageIcon size={36} className="mx-auto mb-2 text-gray-300" />
+          <p className="text-sm text-muted-foreground">No media yet. Add an image URL to get started.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {media.map((m) => (
+            <div key={m.id} className="group relative bg-white rounded-xl border overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+              <img
+                src={m.url}
+                alt={m.title}
+                className="w-full h-28 object-cover"
+                onError={(e) => {
+                  const el = e.target as HTMLImageElement;
+                  el.style.display = "none";
+                  el.parentElement!.querySelector(".img-fallback")?.removeAttribute("hidden");
+                }}
+              />
+              <div className="img-fallback hidden h-28 bg-gray-100 flex items-center justify-center">
+                <ImageIcon size={24} className="text-gray-300" />
+              </div>
+              <div className="p-2 space-y-1.5">
+                <p className="text-xs font-medium truncate">{m.title}</p>
+                <div className="flex gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-6 flex-1 text-[10px] gap-1 px-1"
+                    onClick={() => { navigator.clipboard.writeText(m.url); }}
+                    title="Copy URL"
+                  >
+                    <Copy size={10} /> Copy URL
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 w-6 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
+                    onClick={() => del(m.id)}
+                  >
+                    <Trash2 size={11} />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Settings Panel ───────────────────────────────────────────────────────────
+
+function SettingsPanel() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold">CMS Settings</h2>
+        <p className="text-sm text-muted-foreground">Platform-level content settings</p>
+      </div>
+      <div className="bg-white rounded-xl border p-6 text-center py-16">
+        <Settings size={36} className="mx-auto mb-2 text-gray-300" />
+        <p className="text-sm text-muted-foreground">Advanced settings coming soon</p>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main CMS Page ────────────────────────────────────────────────────────────
+
 export default function CMSPage() {
   const { data: me } = useGetMe({ query: { queryKey: getGetMeQueryKey() } });
   const { toast } = useToast();
 
+  const [section, setSection] = useState<SidebarSection>("content");
+
+  // Content state
   const [items, setItems] = useState<CmsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sortMode, setSortMode] = useState<"recent" | "views" | "order">("recent");
+
+  // Selection / bulk
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkLoading, setBulkLoading] = useState(false);
+
+  // Edit dialog
   const [editItem, setEditItem] = useState<CmsItem | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
-  const [previewItem, setPreviewItem] = useState<CmsItem | null>(null);
+  const [dialogTab, setDialogTab] = useState("content");
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+
+  // Revision drawer
+  const [revDrawerOpen, setRevDrawerOpen] = useState(false);
+  const [revContentId, setRevContentId] = useState<string | null>(null);
+
+  // Action state
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  // Categories
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  // Media (shared for picker)
+  const [media, setMedia] = useState<Media[]>([]);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -122,13 +786,26 @@ export default function CMSPage() {
       if (typeFilter !== "all") params.set("type", typeFilter);
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search.trim()) params.set("q", search.trim());
+      if (sortMode === "views") params.set("sort", "views");
+      if (sortMode === "order") params.set("sort", "sort_order");
       const r = await fetch(`/api/cms/content?${params}`);
       if (r.ok) setItems(await r.json());
     } catch {}
     setLoading(false);
-  }, [typeFilter, statusFilter, search]);
+  }, [typeFilter, statusFilter, search, sortMode]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
+
+  useEffect(() => {
+    fetch("/api/cms/categories").then(r => r.ok ? r.json() : []).then(d => setCategories(Array.isArray(d) ? d : [])).catch(() => {});
+    fetch("/api/cms/media").then(r => r.ok ? r.json() : []).then(d => setMedia(Array.isArray(d) ? d : [])).catch(() => {});
+  }, []);
+
+  // For Navigation section, auto-set type filter
+  useEffect(() => {
+    if (section === "navigation") setTypeFilter("nav");
+    else if (typeFilter === "nav") setTypeFilter("all");
+  }, [section]);
 
   if (!me?.isPlatformOwner) {
     return (
@@ -139,9 +816,20 @@ export default function CMSPage() {
     );
   }
 
+  // ── Filtered list ──────────────────────────────────────────────────────────
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return items.filter((i) =>
+      !q || i.title.toLowerCase().includes(q) || i.body.toLowerCase().includes(q) || i.tags?.toLowerCase().includes(q)
+    );
+  }, [items, search]);
+
+  // ── Dialog helpers ─────────────────────────────────────────────────────────
   function openCreate() {
     setEditItem(null);
-    setForm(EMPTY_FORM);
+    const defaultType = section === "navigation" ? "nav" : "post";
+    setForm({ ...EMPTY_FORM, type: defaultType });
+    setDialogTab("content");
     setDialogOpen(true);
   }
 
@@ -155,7 +843,17 @@ export default function CMSPage() {
       author: item.author,
       tags: item.tags,
       coverImageUrl: item.coverImageUrl ?? "",
+      metaTitle: item.metaTitle,
+      metaDescription: item.metaDescription,
+      ogImageUrl: item.ogImageUrl,
+      canonicalUrl: item.canonicalUrl,
+      isFeatured: item.isFeatured,
+      scheduledAt: item.scheduledAt ? new Date(item.scheduledAt).toISOString().slice(0, 16) : "",
+      sortOrder: item.sortOrder,
+      categoryId: item.categoryId ?? "",
+      status: item.status,
     });
+    setDialogTab("content");
     setDialogOpen(true);
   }
 
@@ -163,12 +861,17 @@ export default function CMSPage() {
     if (!form.title.trim()) { toast({ title: "Title is required", variant: "destructive" }); return; }
     setSaving(true);
     try {
+      const payload = {
+        ...form,
+        categoryId: form.categoryId || null,
+        scheduledAt: form.scheduledAt || null,
+      };
       const url = editItem ? `/api/cms/content/${editItem.id}` : "/api/cms/content";
       const method = editItem ? "PATCH" : "POST";
       const r = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       if (!r.ok) throw new Error(await r.text());
       setDialogOpen(false);
@@ -180,6 +883,7 @@ export default function CMSPage() {
     setSaving(false);
   }
 
+  // ── Row actions ────────────────────────────────────────────────────────────
   async function handleAction(id: string, action: "publish" | "unpublish" | "archive" | "delete") {
     setActionLoading(id + action);
     try {
@@ -198,206 +902,293 @@ export default function CMSPage() {
     setActionLoading(null);
   }
 
-  const filtered = items.filter((i) => {
-    const q = search.toLowerCase();
-    return !q || i.title.toLowerCase().includes(q) || i.body.toLowerCase().includes(q) || i.tags?.toLowerCase().includes(q);
-  });
+  // ── Bulk actions ───────────────────────────────────────────────────────────
+  async function handleBulk(action: "publish" | "archive" | "delete") {
+    if (selected.size === 0) return;
+    if (action === "delete" && !confirm(`Delete ${selected.size} items? This cannot be undone.`)) return;
+    setBulkLoading(true);
+    try {
+      const r = await fetch(`/api/cms/content/bulk/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selected) }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      setSelected(new Set());
+      toast({ title: `Bulk ${action} done` });
+      fetchItems();
+    } catch (err) {
+      toast({ title: "Bulk action failed", description: String(err), variant: "destructive" });
+    }
+    setBulkLoading(false);
+  }
 
-  return (
-    <div className="space-y-6">
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (selected.size === filtered.length) setSelected(new Set());
+    else setSelected(new Set(filtered.map(i => i.id)));
+  }
+
+  // ── Insert image into editor ───────────────────────────────────────────────
+  function handleImagePick(url: string) {
+    const md = `![image](${url})`;
+    setForm((f) => ({ ...f, body: f.body + (f.body ? "\n" : "") + md }));
+  }
+
+  // ─── Content Section ───────────────────────────────────────────────────────
+  const ContentSection = (
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <FileText size={22} className="text-[#1e3a5f]" /> Content Management
-          </h1>
-          <p className="text-muted-foreground text-sm mt-0.5">Manage blog posts, help articles, announcements, testimonials, and pages</p>
+          <h2 className="text-lg font-semibold">
+            {section === "navigation" ? "Navigation Content" : "All Content"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {section === "navigation"
+              ? "Manage header/footer navigation link sets"
+              : "Blog posts, articles, announcements, testimonials, pages, FAQs"}
+          </p>
         </div>
-        <Button onClick={openCreate} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-2">
-          <Plus size={15} /> New Content
+        <Button onClick={openCreate} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5">
+          <Plus size={14} /> New Content
         </Button>
       </div>
 
       {/* Stats */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[1,2,3,4].map(i => <Skeleton key={i} className="h-20 rounded-2xl" />)}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 rounded-xl" />)}
         </div>
-      ) : (
-        <StatsRow items={items} />
-      )}
+      ) : <StatsRow items={items} />}
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-48">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-40">
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Search content…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 h-9"
+            className="pl-8 h-8 text-sm"
           />
         </div>
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="h-9 w-44">
-            <Filter size={13} className="mr-1.5 text-muted-foreground" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {ALL_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        {section !== "navigation" && (
+          <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <SelectTrigger className="h-8 w-40 text-sm">
+              <Filter size={12} className="mr-1.5 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="post">Blog Posts</SelectItem>
+              <SelectItem value="article">Help Articles</SelectItem>
+              <SelectItem value="announcement">Announcements</SelectItem>
+              <SelectItem value="testimonial">Testimonials</SelectItem>
+              <SelectItem value="page">Pages</SelectItem>
+              <SelectItem value="faq">FAQs</SelectItem>
+              <SelectItem value="nav">Navigation</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="h-9 w-36">
-            <SelectValue placeholder="All Status" />
-          </SelectTrigger>
+          <SelectTrigger className="h-8 w-32 text-sm"><SelectValue placeholder="All Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Status</SelectItem>
             <SelectItem value="draft">Draft</SelectItem>
             <SelectItem value="published">Published</SelectItem>
+            <SelectItem value="scheduled">Scheduled</SelectItem>
             <SelectItem value="archived">Archived</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={sortMode} onValueChange={(v) => setSortMode(v as typeof sortMode)}>
+          <SelectTrigger className="h-8 w-36 text-sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">Recently Updated</SelectItem>
+            <SelectItem value="views">Top Content</SelectItem>
+            <SelectItem value="order">Sort Order</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {/* Content grid */}
-      {loading ? (
-        <div className="space-y-3">
-          {[1,2,3].map(i => <Skeleton key={i} className="h-24 rounded-2xl" />)}
+      {/* Bulk action bar */}
+      {selected.size > 0 && (
+        <div className="bg-[#1e3a5f] text-white rounded-xl px-4 py-2.5 flex items-center gap-3 shadow-lg">
+          <span className="text-sm font-medium">{selected.size} selected</span>
+          <div className="flex-1" />
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 gap-1 text-xs"
+            disabled={bulkLoading}
+            onClick={() => handleBulk("publish")}
+          >
+            <Globe size={12} /> Publish All
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 gap-1 text-xs"
+            disabled={bulkLoading}
+            onClick={() => handleBulk("archive")}
+          >
+            <Archive size={12} /> Archive All
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            className="h-7 gap-1 text-xs"
+            disabled={bulkLoading}
+            onClick={() => handleBulk("delete")}
+          >
+            <Trash2 size={12} /> Delete All
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 w-7 p-0 text-white hover:bg-white/20"
+            onClick={() => setSelected(new Set())}
+          >
+            <X size={12} />
+          </Button>
         </div>
+      )}
+
+      {/* Content list */}
+      {loading ? (
+        <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-20 rounded-xl" />)}</div>
       ) : filtered.length === 0 ? (
-        <div className="border rounded-2xl py-20 text-center bg-white">
-          <FileText size={40} className="mx-auto mb-3 text-gray-300" />
+        <div className="border rounded-xl py-16 text-center bg-white">
+          <FileText size={36} className="mx-auto mb-2 text-gray-300" />
           <p className="font-medium text-muted-foreground">No content found</p>
-          <p className="text-sm text-muted-foreground mt-1">Create your first piece of content to get started.</p>
           <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={openCreate}>
             <Plus size={13} /> Create Content
           </Button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
+          {/* Select all row */}
+          <div className="flex items-center gap-2 px-1">
+            <Checkbox
+              checked={selected.size > 0 && selected.size === filtered.length}
+              onCheckedChange={toggleSelectAll}
+            />
+            <span className="text-xs text-muted-foreground">Select all</span>
+          </div>
           {filtered.map((item) => {
             const tm = TYPE_META[item.type] || TYPE_META.post;
             const sm = STATUS_META[item.status] || STATUS_META.draft;
             const TypeIcon = tm.icon;
+            const isSelected = selected.has(item.id);
             return (
-              <div key={item.id} className="bg-white rounded-2xl border shadow-sm p-4 flex items-start gap-4 hover:shadow-md transition-shadow group">
-                {/* Type icon */}
-                <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center ${tm.bg}`}>
-                  <TypeIcon size={18} className={tm.color} />
+              <div
+                key={item.id}
+                className={`bg-white rounded-xl border shadow-sm p-3 flex items-start gap-3 hover:shadow-md transition-shadow group ${isSelected ? "border-[#1e3a5f]/40 bg-blue-50/30" : ""}`}
+              >
+                <Checkbox
+                  checked={isSelected}
+                  onCheckedChange={() => toggleSelect(item.id)}
+                  className="mt-0.5 shrink-0"
+                />
+                <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${tm.bg}`}>
+                  <TypeIcon size={15} className={tm.color} />
                 </div>
-
-                {/* Main content */}
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-sm text-foreground truncate">{item.title}</h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="font-semibold text-sm text-foreground truncate">{item.title}</h3>
+                        {item.isFeatured && <Star size={11} className="text-amber-500 shrink-0" fill="currentColor" />}
+                      </div>
                       {item.excerpt && (
-                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{item.excerpt}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{item.excerpt}</p>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${sm.color}`}>
-                        {sm.label}
-                      </span>
-                      <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${tm.bg} ${tm.color}`}>
-                        {tm.label}
-                      </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${sm.color}`}>{sm.label}</span>
+                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${tm.bg} ${tm.color}`}>{tm.label}</span>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-                    {item.author && (
-                      <span className="flex items-center gap-0.5">
-                        <User size={10} /> {item.author}
+                  <div className="flex flex-wrap items-center gap-2.5 text-[10px] text-muted-foreground">
+                    {item.author && <span className="flex items-center gap-0.5"><User size={9} /> {item.author}</span>}
+                    {item.tags && <span className="flex items-center gap-0.5"><Tag size={9} /> {item.tags.split(",").slice(0, 2).map(t => t.trim()).join(", ")}</span>}
+                    {item.viewCount > 0 && (
+                      <span className="flex items-center gap-0.5 text-blue-600">
+                        <BarChart2 size={9} /> {item.viewCount} views
                       </span>
                     )}
-                    {item.tags && (
-                      <span className="flex items-center gap-0.5">
-                        <Tag size={10} /> {item.tags.split(",").slice(0, 3).map(t => t.trim()).join(", ")}
+                    {item.scheduledAt && item.status === "scheduled" && (
+                      <span className="flex items-center gap-0.5 text-blue-600">
+                        <Calendar size={9} /> Scheduled {timeAgo(item.scheduledAt)}
                       </span>
                     )}
                     {item.publishedAt && item.status === "published" && (
                       <span className="flex items-center gap-0.5 text-green-600">
-                        <Globe size={10} /> Published {timeAgo(item.publishedAt)}
+                        <Globe size={9} /> {timeAgo(item.publishedAt)}
                       </span>
                     )}
-                    <span className="flex items-center gap-0.5">
-                      <Clock size={10} /> Updated {timeAgo(item.updatedAt)}
-                    </span>
+                    <span className="flex items-center gap-0.5"><Clock size={9} /> {timeAgo(item.updatedAt)}</span>
                     <span className="font-mono text-gray-400">/{item.slug}</span>
                   </div>
                 </div>
-
                 {/* Actions */}
-                <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                   <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                    title="Preview"
-                    onClick={() => setPreviewItem(item)}
-                  >
-                    <Eye size={14} />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
+                    size="sm" variant="ghost"
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
                     title="Edit"
                     onClick={() => openEdit(item)}
                   >
-                    <Edit2 size={14} />
+                    <Edit2 size={13} />
+                  </Button>
+                  <Button
+                    size="sm" variant="ghost"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                    title="Version History"
+                    onClick={() => { setRevContentId(item.id); setRevDrawerOpen(true); }}
+                  >
+                    <History size={13} />
                   </Button>
                   {item.status === "draft" && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                    <Button size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-green-600 hover:text-green-700 hover:bg-green-50"
-                      title="Publish"
-                      disabled={actionLoading === item.id + "publish"}
+                      title="Publish" disabled={actionLoading === item.id + "publish"}
                       onClick={() => handleAction(item.id, "publish")}
                     >
-                      <Globe size={14} />
+                      <Globe size={13} />
                     </Button>
                   )}
                   {item.status === "published" && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                    <Button size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-50"
-                      title="Unpublish"
-                      disabled={actionLoading === item.id + "unpublish"}
+                      title="Unpublish" disabled={actionLoading === item.id + "unpublish"}
                       onClick={() => handleAction(item.id, "unpublish")}
                     >
-                      <EyeOff size={14} />
+                      <EyeOff size={13} />
                     </Button>
                   )}
                   {item.status !== "archived" && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                    <Button size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-gray-400 hover:text-gray-600 hover:bg-gray-50"
-                      title="Archive"
-                      disabled={actionLoading === item.id + "archive"}
+                      title="Archive" disabled={actionLoading === item.id + "archive"}
                       onClick={() => handleAction(item.id, "archive")}
                     >
-                      <Archive size={14} />
+                      <Archive size={13} />
                     </Button>
                   )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
+                  <Button size="sm" variant="ghost"
                     className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
-                    title="Delete"
-                    disabled={actionLoading === item.id + "delete"}
-                    onClick={() => {
-                      if (confirm(`Delete "${item.title}"? This cannot be undone.`)) {
-                        handleAction(item.id, "delete");
-                      }
-                    }}
+                    title="Delete" disabled={actionLoading === item.id + "delete"}
+                    onClick={() => { if (confirm(`Delete "${item.title}"? This cannot be undone.`)) handleAction(item.id, "delete"); }}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={13} />
                   </Button>
                 </div>
               </div>
@@ -405,92 +1196,264 @@ export default function CMSPage() {
           })}
         </div>
       )}
+    </div>
+  );
 
-      {/* Create / Edit Dialog */}
+  // ─── Render ────────────────────────────────────────────────────────────────
+  return (
+    <div className="flex gap-0 h-full">
+      {/* Sidebar */}
+      <div className="w-52 shrink-0 border-r bg-gray-50/50 flex flex-col py-3 pr-2 space-y-0.5">
+        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-3 pb-2">
+          CMS
+        </p>
+        {SIDEBAR_SECTIONS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => setSection(id)}
+            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors w-full text-left ${
+              section === id
+                ? "bg-[#1e3a5f] text-white shadow-sm"
+                : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+            }`}
+          >
+            <Icon size={15} className="shrink-0" />
+            {label}
+            {section === id && <ChevronRight size={13} className="ml-auto" />}
+          </button>
+        ))}
+      </div>
+
+      {/* Main content */}
+      <div className="flex-1 min-w-0 overflow-y-auto px-6 py-5">
+        {(section === "content" || section === "navigation") && ContentSection}
+        {section === "media" && <MediaLibraryPanel />}
+        {section === "categories" && <CategoriesPanel />}
+        {section === "settings" && <SettingsPanel />}
+      </div>
+
+      {/* Edit / Create Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editItem ? "Edit Content" : "New Content"}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Type</Label>
-                <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v as CmsType }))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="post">Blog Post</SelectItem>
-                    <SelectItem value="article">Help Article</SelectItem>
-                    <SelectItem value="announcement">Announcement</SelectItem>
-                    <SelectItem value="testimonial">Testimonial</SelectItem>
-                    <SelectItem value="page">Page</SelectItem>
-                  </SelectContent>
-                </Select>
+          <Tabs value={dialogTab} onValueChange={setDialogTab}>
+            <TabsList className="mb-4">
+              <TabsTrigger value="content">Content</TabsTrigger>
+              <TabsTrigger value="seo">SEO</TabsTrigger>
+              <TabsTrigger value="publish">Publish</TabsTrigger>
+            </TabsList>
+
+            {/* ── Content Tab ── */}
+            <TabsContent value="content" className="space-y-4 mt-0">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Type</Label>
+                  <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v as CmsType }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="post">Blog Post</SelectItem>
+                      <SelectItem value="article">Help Article</SelectItem>
+                      <SelectItem value="announcement">Announcement</SelectItem>
+                      <SelectItem value="testimonial">Testimonial</SelectItem>
+                      <SelectItem value="page">Page</SelectItem>
+                      <SelectItem value="faq">FAQ</SelectItem>
+                      <SelectItem value="nav">Navigation</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Author</Label>
+                  <Input
+                    placeholder="Author name"
+                    value={form.author}
+                    onChange={(e) => setForm((f) => ({ ...f, author: e.target.value }))}
+                  />
+                </div>
               </div>
+
               <div className="space-y-1.5">
-                <Label>Author</Label>
+                <Label>Title <span className="text-red-500">*</span></Label>
                 <Input
-                  placeholder="Author name"
-                  value={form.author}
-                  onChange={(e) => setForm((f) => ({ ...f, author: e.target.value }))}
+                  placeholder="Enter a compelling title…"
+                  value={form.title}
+                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
                 />
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <Label>Title <span className="text-red-500">*</span></Label>
-              <Input
-                placeholder="Enter a compelling title…"
-                value={form.title}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              />
-            </div>
+              {form.type !== "faq" && form.type !== "nav" && (
+                <div className="space-y-1.5">
+                  <Label>Excerpt / Summary</Label>
+                  <Textarea
+                    placeholder="Short description shown in listings…"
+                    value={form.excerpt}
+                    onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
+                    rows={2}
+                    className="resize-none"
+                  />
+                </div>
+              )}
 
-            <div className="space-y-1.5">
-              <Label>Excerpt / Summary</Label>
-              <Textarea
-                placeholder="Short description shown in listings and previews…"
-                value={form.excerpt}
-                onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
-                rows={2}
-                className="resize-none"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Body / Content</Label>
-              <Textarea
-                placeholder="Write your content here. Markdown is supported…"
-                value={form.body}
-                onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
-                rows={10}
-                className="font-mono text-sm resize-y"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Tags</Label>
-                <Input
-                  placeholder="e.g. features, update, tips"
-                  value={form.tags}
-                  onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
+              {/* Body / Content — conditional by type */}
+              {form.type === "faq" ? (
+                <FaqEditor
+                  value={form.body}
+                  onChange={(v) => setForm((f) => ({ ...f, body: v }))}
                 />
-                <p className="text-[11px] text-muted-foreground">Comma-separated</p>
+              ) : form.type === "nav" ? (
+                <NavLinkEditor
+                  value={form.body}
+                  onChange={(v) => setForm((f) => ({ ...f, body: v }))}
+                />
+              ) : (
+                <div className="space-y-1.5">
+                  <Label>Body / Content</Label>
+                  <RichMarkdownEditor
+                    value={form.body}
+                    onChange={(v) => setForm((f) => ({ ...f, body: v }))}
+                    onInsertImageRequest={() => setMediaPickerOpen(true)}
+                    minHeight={280}
+                  />
+                </div>
+              )}
+
+              {form.type !== "faq" && form.type !== "nav" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Tags</Label>
+                    <Input
+                      placeholder="e.g. features, update, tips"
+                      value={form.tags}
+                      onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
+                    />
+                    <p className="text-[11px] text-muted-foreground">Comma-separated</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Cover Image URL</Label>
+                    <Input
+                      placeholder="https://…"
+                      value={form.coverImageUrl}
+                      onChange={(e) => setForm((f) => ({ ...f, coverImageUrl: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              )}
+            </TabsContent>
+
+            {/* ── SEO Tab ── */}
+            <TabsContent value="seo" className="space-y-4 mt-0">
+              <div className="space-y-1.5">
+                <Label>Meta Title</Label>
+                <Input
+                  placeholder="Page title for search engines (50–60 chars)"
+                  value={form.metaTitle}
+                  onChange={(e) => setForm((f) => ({ ...f, metaTitle: e.target.value }))}
+                />
+                <p className="text-[11px] text-muted-foreground">{form.metaTitle.length}/60 characters</p>
               </div>
               <div className="space-y-1.5">
-                <Label>Cover Image URL</Label>
+                <Label>Meta Description</Label>
+                <Textarea
+                  placeholder="Short description for search results (150–160 chars)"
+                  value={form.metaDescription}
+                  onChange={(e) => setForm((f) => ({ ...f, metaDescription: e.target.value }))}
+                  rows={3}
+                  className="resize-none"
+                />
+                <p className="text-[11px] text-muted-foreground">{form.metaDescription.length}/160 characters</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>OG Image URL</Label>
                 <Input
-                  placeholder="https://…"
-                  value={form.coverImageUrl}
-                  onChange={(e) => setForm((f) => ({ ...f, coverImageUrl: e.target.value }))}
+                  placeholder="https://… (Open Graph social preview image)"
+                  value={form.ogImageUrl}
+                  onChange={(e) => setForm((f) => ({ ...f, ogImageUrl: e.target.value }))}
                 />
               </div>
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
+              <div className="space-y-1.5">
+                <Label>Canonical URL</Label>
+                <Input
+                  placeholder="https://… (optional, for duplicate content)"
+                  value={form.canonicalUrl}
+                  onChange={(e) => setForm((f) => ({ ...f, canonicalUrl: e.target.value }))}
+                />
+              </div>
+              {/* Preview card */}
+              <div className="rounded-xl border bg-gray-50 p-4 space-y-1">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Search Preview</p>
+                <p className="text-sm font-medium text-blue-700 truncate">{form.metaTitle || form.title || "Page Title"}</p>
+                <p className="text-[11px] text-green-700 truncate">https://yoursite.com/{form.canonicalUrl || "…"}</p>
+                <p className="text-xs text-muted-foreground line-clamp-2">{form.metaDescription || "No description set."}</p>
+              </div>
+            </TabsContent>
+
+            {/* ── Publish Tab ── */}
+            <TabsContent value="publish" className="space-y-4 mt-0">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Status</Label>
+                  <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as CmsStatus }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="draft">Draft</SelectItem>
+                      <SelectItem value="published">Published</SelectItem>
+                      <SelectItem value="archived">Archived</SelectItem>
+                      <SelectItem value="scheduled">Scheduled</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Category</Label>
+                  <Select
+                    value={form.categoryId || "none"}
+                    onValueChange={(v) => setForm((f) => ({ ...f, categoryId: v === "none" ? "" : v }))}
+                  >
+                    <SelectTrigger><SelectValue placeholder="No category" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No category</SelectItem>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Schedule At</Label>
+                <Input
+                  type="datetime-local"
+                  value={form.scheduledAt}
+                  onChange={(e) => setForm((f) => ({ ...f, scheduledAt: e.target.value, status: e.target.value ? "scheduled" : f.status }))}
+                />
+                <p className="text-[11px] text-muted-foreground">Set a future date/time to auto-publish. Clears to remove schedule.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Sort Order</Label>
+                  <Input
+                    type="number"
+                    value={form.sortOrder}
+                    onChange={(e) => setForm((f) => ({ ...f, sortOrder: Number(e.target.value) }))}
+                    placeholder="0"
+                  />
+                  <p className="text-[11px] text-muted-foreground">Lower = higher priority</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Featured</Label>
+                  <div className="flex items-center gap-2 pt-2">
+                    <Switch
+                      checked={form.isFeatured}
+                      onCheckedChange={(v) => setForm((f) => ({ ...f, isFeatured: v }))}
+                    />
+                    <span className="text-sm text-muted-foreground">{form.isFeatured ? "Featured ★" : "Not featured"}</span>
+                  </div>
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+
+          <DialogFooter className="gap-2 pt-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button
               className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white"
@@ -503,91 +1466,21 @@ export default function CMSPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Preview Dialog */}
-      <Dialog open={!!previewItem} onOpenChange={() => setPreviewItem(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Eye size={16} className="text-[#1e3a5f]" /> Preview
-            </DialogTitle>
-          </DialogHeader>
-          {previewItem && (() => {
-            const tm = TYPE_META[previewItem.type];
-            const sm = STATUS_META[previewItem.status];
-            const TypeIcon = tm.icon;
-            return (
-              <div className="space-y-4">
-                {previewItem.coverImageUrl && (
-                  <img
-                    src={previewItem.coverImageUrl}
-                    alt={previewItem.title}
-                    className="w-full h-48 object-cover rounded-xl"
-                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                  />
-                )}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full ${tm.bg} ${tm.color}`}>
-                    <TypeIcon size={11} /> {tm.label}
-                  </span>
-                  <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${sm.color}`}>{sm.label}</span>
-                  {previewItem.tags && previewItem.tags.split(",").map((t) => (
-                    <span key={t} className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{t.trim()}</span>
-                  ))}
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold">{previewItem.title}</h2>
-                  {previewItem.author && (
-                    <p className="text-sm text-muted-foreground mt-0.5 flex items-center gap-1">
-                      <User size={12} /> By {previewItem.author}
-                      {previewItem.publishedAt && (
-                        <> · <Calendar size={12} /> {new Date(previewItem.publishedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</>
-                      )}
-                    </p>
-                  )}
-                </div>
-                {previewItem.excerpt && (
-                  <p className="text-sm text-muted-foreground border-l-4 border-[#1e3a5f]/20 pl-3 italic">{previewItem.excerpt}</p>
-                )}
-                {previewItem.body && (
-                  <div className="prose prose-sm max-w-none">
-                    <pre className="whitespace-pre-wrap text-sm font-sans text-foreground leading-relaxed bg-gray-50 rounded-xl p-4">
-                      {previewItem.body}
-                    </pre>
-                  </div>
-                )}
-                <div className="text-xs text-muted-foreground border-t pt-3 flex gap-4">
-                  <span>Slug: <code className="font-mono">/{previewItem.slug}</code></span>
-                  <span>Created: {timeAgo(previewItem.createdAt)}</span>
-                  <span>Updated: {timeAgo(previewItem.updatedAt)}</span>
-                </div>
-              </div>
-            );
-          })()}
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => { if (previewItem) { setPreviewItem(null); openEdit(previewItem); } }}>
-              <Edit2 size={13} className="mr-1" /> Edit
-            </Button>
-            {previewItem?.status === "draft" && (
-              <Button
-                size="sm"
-                className="bg-green-600 hover:bg-green-700 text-white"
-                onClick={() => { if (previewItem) { handleAction(previewItem.id, "publish"); setPreviewItem(null); } }}
-              >
-                <Globe size={13} className="mr-1" /> Publish
-              </Button>
-            )}
-            {previewItem?.status === "published" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => { if (previewItem) { handleAction(previewItem.id, "unpublish"); setPreviewItem(null); } }}
-              >
-                <EyeOff size={13} className="mr-1" /> Unpublish
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Media Picker */}
+      <MediaPickerDialog
+        open={mediaPickerOpen}
+        onOpenChange={setMediaPickerOpen}
+        media={media}
+        onPick={handleImagePick}
+      />
+
+      {/* Revision Drawer */}
+      <RevisionDrawer
+        open={revDrawerOpen}
+        onOpenChange={setRevDrawerOpen}
+        contentId={revContentId}
+        onRestored={fetchItems}
+      />
     </div>
   );
 }

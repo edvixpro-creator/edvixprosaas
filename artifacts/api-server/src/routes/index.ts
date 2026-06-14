@@ -20,7 +20,7 @@ import promotionRouter from "./promotion";
 import curriculumRouter from "./curriculum";
 import userManagementRouter from "./user-management";
 import ptmRouter from "./ptm";
-import cmsRouter from "./cms";
+import cmsRouter, { publicCmsRouter } from "./cms";
 import assistantRouter from "./assistant";
 import performanceRouter from "./performance";
 import frontDeskRouter from "./front-desk";
@@ -33,6 +33,7 @@ router.use(meRouter);
 router.use(publicCircularsRouter);
 router.use(publicFeesRouter);
 router.use(publicAffiliatesRouter);
+router.use(publicCmsRouter);
 
 router.use(storageRouter);
 router.use(requireAuth);

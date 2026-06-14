@@ -219,23 +219,61 @@ export const hrSettingsTable = pgTable("hr_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ── CMS Categories ────────────────────────────────────────────────────────────
+export const cmsCategoriesTable = pgTable("cms_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── CMS Content ──────────────────────────────────────────────────────────────
 // Platform-owner managed content: blog posts, help articles, announcements,
-// testimonials, and static pages.
+// testimonials, static pages, FAQs, and navigation items.
 export const cmsContentTable = pgTable("cms_content", {
   id: uuid("id").primaryKey().defaultRandom(),
-  type: text("type").notNull().default("post"), // post | article | announcement | testimonial | page
+  type: text("type").notNull().default("post"), // post | article | announcement | testimonial | page | faq | nav
   title: text("title").notNull(),
   slug: text("slug").notNull(),
   body: text("body").notNull().default(""),
   excerpt: text("excerpt"),
-  status: text("status").notNull().default("draft"), // draft | published | archived
+  status: text("status").notNull().default("draft"), // draft | published | archived | scheduled
   author: text("author"),
   tags: text("tags"),
   coverImageUrl: text("cover_image_url"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  // SEO fields
+  metaTitle: text("meta_title"),
+  metaDescription: text("meta_description"),
+  ogImageUrl: text("og_image_url"),
+  canonicalUrl: text("canonical_url"),
+  // Publishing controls
+  isFeatured: boolean("is_featured").notNull().default(false),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  viewCount: integer("view_count").notNull().default(0),
+  categoryId: uuid("category_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── CMS Revisions ─────────────────────────────────────────────────────────────
+export const cmsRevisionsTable = pgTable("cms_revisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  contentId: uuid("content_id").notNull(),
+  snapshot: text("snapshot").notNull().default("{}"), // JSON
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  createdBy: text("created_by"),
+});
+
+// ── CMS Media ─────────────────────────────────────────────────────────────────
+export const cmsMediaTable = pgTable("cms_media", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  mimeType: text("mime_type"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ── Module Visibility ──────────────────────────────────────────────────────────
