@@ -806,12 +806,12 @@ export default function CMSPage() {
     total: number;
     created: number;
     updated: number;
-    errors: { row: number; message: string }[];
+    errors: { row: number; field?: string; message: string }[];
   } | null>(null);
   const [importResult, setImportResult] = useState<{
     created: number;
     updated: number;
-    errors: { row: number; message: string }[];
+    errors: { row: number; field?: string; message: string }[];
   } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
 
@@ -2144,13 +2144,24 @@ export default function CMSPage() {
               {/* Errors */}
               {importResult.errors.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Row Errors</p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                    Row Errors — fix these in your CSV and re-import
+                  </p>
                   <div className="border rounded-xl divide-y overflow-hidden">
                     {importResult.errors.map((err, i) => (
-                      <div key={i} className="flex items-start gap-2.5 px-3 py-2 bg-red-50/50">
+                      <div key={i} className="flex items-start gap-2.5 px-3 py-2.5 bg-red-50/50">
                         <AlertCircle size={13} className="text-red-500 shrink-0 mt-0.5" />
-                        <span className="text-xs">
-                          <span className="font-semibold text-red-700">Row {err.row}:</span>{" "}
+                        <span className="text-xs leading-relaxed">
+                          <span className="font-semibold text-red-700">Row {err.row}</span>
+                          {err.field && (
+                            <>
+                              {" · "}
+                              <code className="bg-red-100 text-red-800 rounded px-1 py-0.5 font-mono text-[10px]">
+                                {err.field}
+                              </code>
+                            </>
+                          )}
+                          <span className="text-gray-500 mx-1">—</span>
                           <span className="text-gray-700">{err.message}</span>
                         </span>
                       </div>

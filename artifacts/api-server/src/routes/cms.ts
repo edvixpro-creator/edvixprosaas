@@ -480,9 +480,13 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
     };
 
     const total = dataRows.length;
-    const errors: { row: number; message: string }[] = [];
+    const errors: { row: number; field?: string; message: string }[] = [];
     let created = 0;
     let updated = 0;
+
+    const VALID_TYPES = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
+    const VALID_STATUSES = ["draft", "published", "archived", "scheduled"];
+    const VALID_IS_FEATURED = ["true", "false", ""];
 
     send("start", { total });
 
@@ -495,25 +499,55 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
       const row = dataRows[i];
       const rowNum = i + 2; // 1-indexed, accounting for header
 
+      // Collect all field-level errors for this row before skipping
+      const rowErrors: { field: string; message: string }[] = [];
+
       const title = get(row, "title");
       if (!title) {
-        errors.push({ row: rowNum, message: "title is required" });
-        send("progress", { current: i + 1, total, created, updated, errors });
-        continue;
+        rowErrors.push({ field: "title", message: "title is required" });
       }
 
-      const type = get(row, "type") || "post";
-      const validTypes = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
-      if (!validTypes.includes(type)) {
-        errors.push({ row: rowNum, message: `invalid type "${type}" — must be one of ${validTypes.join(", ")}` });
-        send("progress", { current: i + 1, total, created, updated, errors });
-        continue;
+      const typeRaw = get(row, "type");
+      const type = typeRaw || "post";
+      if (typeRaw && !VALID_TYPES.includes(typeRaw)) {
+        rowErrors.push({
+          field: "type",
+          message: `"${typeRaw}" is not a valid type — must be one of: ${VALID_TYPES.join(", ")}`,
+        });
       }
 
-      const status = get(row, "status") || "draft";
-      const validStatuses = ["draft", "published", "archived", "scheduled"];
-      if (!validStatuses.includes(status)) {
-        errors.push({ row: rowNum, message: `invalid status "${status}" — must be one of ${validStatuses.join(", ")}` });
+      const statusRaw = get(row, "status");
+      const status = statusRaw || "draft";
+      if (statusRaw && !VALID_STATUSES.includes(statusRaw)) {
+        rowErrors.push({
+          field: "status",
+          message: `"${statusRaw}" is not a valid status — must be one of: ${VALID_STATUSES.join(", ")}`,
+        });
+      }
+
+      const isFeaturedRaw = (get(row, "isfeatured") || get(row, "isFeatured") || "").toLowerCase();
+      if (!VALID_IS_FEATURED.includes(isFeaturedRaw)) {
+        rowErrors.push({
+          field: "isFeatured",
+          message: `"${isFeaturedRaw}" is not valid for isFeatured — must be "true" or "false"`,
+        });
+      }
+      const isFeatured = isFeaturedRaw === "true";
+
+      const sortOrderRaw = get(row, "sortorder") || get(row, "sortOrder") || "";
+      const sortOrderNum = sortOrderRaw === "" ? 0 : parseInt(sortOrderRaw, 10);
+      if (sortOrderRaw !== "" && (isNaN(sortOrderNum) || String(sortOrderNum) !== sortOrderRaw.trim())) {
+        rowErrors.push({
+          field: "sortOrder",
+          message: `"${sortOrderRaw}" is not valid for sortOrder — must be a whole number (e.g. 0, 1, 10)`,
+        });
+      }
+      const sortOrder = isNaN(sortOrderNum) ? 0 : sortOrderNum;
+
+      if (rowErrors.length > 0) {
+        for (const re of rowErrors) {
+          errors.push({ row: rowNum, field: re.field, message: re.message });
+        }
         send("progress", { current: i + 1, total, created, updated, errors });
         continue;
       }
@@ -529,10 +563,6 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
       const metaDescription = get(row, "metadescription") || get(row, "metaDescription") || "";
       const ogImageUrl = get(row, "ogimageurl") || get(row, "ogImageUrl") || "";
       const canonicalUrl = get(row, "canonicalurl") || get(row, "canonicalUrl") || "";
-      const isFeaturedRaw = get(row, "isfeatured") || get(row, "isFeatured") || "";
-      const isFeatured = isFeaturedRaw.toLowerCase() === "true";
-      const sortOrderRaw = get(row, "sortorder") || get(row, "sortOrder") || "0";
-      const sortOrder = parseInt(sortOrderRaw, 10) || 0;
 
       try {
         if (existingId) {
@@ -565,7 +595,7 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
         send("progress", { current: i + 1, total, created, updated, errors });
       } catch (rowErr) {
         console.error(`CMS import row ${rowNum}:`, rowErr);
-        errors.push({ row: rowNum, message: "Database error — check that categoryId exists if provided" });
+        errors.push({ row: rowNum, field: "categoryId", message: "Database error — check that categoryId is a valid existing category UUID" });
         send("progress", { current: i + 1, total, created, updated, errors });
       }
     }
