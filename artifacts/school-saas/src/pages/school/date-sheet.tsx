@@ -63,6 +63,7 @@ type DSEntry = DateSheetEntry & {
 
 const EMPTY_FORM = {
   examId: "", examName: "", classId: "", className: "",
+  classIds: [] as string[],
   sectionId: "", sectionName: "", subjectId: "", subjectName: "",
   examDate: "", startTime: "", endTime: "", duration: "",
   venue: "", notes: "", status: "draft" as "draft" | "published",
@@ -131,6 +132,9 @@ export default function DateSheetPage() {
   const [notifyEntry, setNotifyEntry] = useState<DSEntry | null>(null);
   const [notifyChannels, setNotifyChannels] = useState({ sms: true, whatsapp: false, email: false });
   const [form, setForm] = useState(EMPTY_FORM);
+
+  // ── multi-class picker open state
+  const [classPickerOpen, setClassPickerOpen] = useState(false);
 
   // ── auto-schedule form
   const [autoForm, setAutoForm] = useState({ classId: "", dateFrom: "", dateTo: "", startTime: "09:00", duration: "90" });
@@ -241,15 +245,18 @@ export default function DateSheetPage() {
     setEditing(null);
     setForm(EMPTY_FORM);
     setFormTerm("_all_");
+    setClassPickerOpen(false);
     setOpen(true);
   }
   function openEdit(e: DSEntry) {
     setEditing(e);
+    setClassPickerOpen(false);
     setForm({
       examId: e.examId ?? "",
       examName: e.examName,
       classId: e.classId ?? "",
       className: e.className ?? "",
+      classIds: [],
       sectionId: e.sectionId ?? "",
       sectionName: e.sectionName ?? "",
       subjectId: e.subjectId ?? "",
@@ -298,11 +305,9 @@ export default function DateSheetPage() {
   async function handleSave() {
     if (!form.examName.trim()) { toast({ title: "Exam name is required", variant: "destructive" }); return; }
     if (!form.examDate) { toast({ title: "Exam date is required", variant: "destructive" }); return; }
-    const payload = {
+    const basePayload = {
       examName: form.examName,
       examId: form.examId || null,
-      classId: form.classId || null,
-      className: form.className || null,
       sectionId: form.sectionId || null,
       sectionName: form.sectionName || null,
       subjectId: form.subjectId || null,
@@ -314,13 +319,24 @@ export default function DateSheetPage() {
       venue: form.venue || null,
       notes: form.notes || null,
       status: form.status,
-    } as Parameters<typeof create.mutateAsync>[0]["data"];
+    };
     try {
       if (editing) {
+        const payload = { ...basePayload, classId: form.classId || null, className: form.className || null } as Parameters<typeof update.mutateAsync>[0]["data"];
         await update.mutateAsync({ entryId: editing.id, data: payload as never });
         toast({ title: "Entry updated" });
+      } else if (form.classIds.length > 1) {
+        // Create one entry per selected class
+        for (const cid of form.classIds) {
+          const cls = classes.find((c) => c.id === cid);
+          await create.mutateAsync({ data: { ...basePayload, classId: cid, className: cls?.name ?? null } as never });
+        }
+        toast({ title: `${form.classIds.length} entries added (one per class)` });
       } else {
-        await create.mutateAsync({ data: payload });
+        const classId = form.classIds[0] ?? form.classId ?? null;
+        const cls = form.classIds[0] ? classes.find((c) => c.id === form.classIds[0]) : null;
+        const className = cls?.name ?? form.className ?? null;
+        await create.mutateAsync({ data: { ...basePayload, classId, className } as never });
         toast({ title: "Entry added" });
       }
       invalidate();
@@ -850,22 +866,85 @@ export default function DateSheetPage() {
                 placeholder="e.g. Annual Exams 2026"
               />
             </div>
-            {/* Class */}
+            {/* Class — single select when editing, multi-select when adding */}
             <div className="space-y-1">
-              <Label>Class</Label>
-              <Select value={form.classId || "_none_"} onValueChange={handleClassChange}>
-                <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="_none_">— Any —</SelectItem>
-                  {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Label>Class{!editing && "es"}</Label>
+              {editing ? (
+                <Select value={form.classId || "_none_"} onValueChange={handleClassChange}>
+                  <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none_">— Any —</SelectItem>
+                    {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="border rounded-md bg-background">
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-between px-3 py-2 text-sm hover:bg-muted/50 rounded-md"
+                    onClick={() => setClassPickerOpen((o) => !o)}
+                  >
+                    {form.classIds.length === 0
+                      ? <span className="text-muted-foreground">Select classes…</span>
+                      : <span>{form.classIds.length} class{form.classIds.length > 1 ? "es" : ""} selected</span>}
+                    <ChevronDown size={14} className={`transition-transform ${classPickerOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {classPickerOpen && (
+                    <div className="border-t max-h-44 overflow-y-auto p-1.5 space-y-0.5">
+                      {classes.length === 0
+                        ? <p className="text-xs text-muted-foreground px-2 py-1">No classes found</p>
+                        : classes.map((c) => (
+                          <label
+                            key={c.id}
+                            className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted rounded px-2 py-1"
+                          >
+                            <Checkbox
+                              checked={form.classIds.includes(c.id)}
+                              onCheckedChange={(checked) =>
+                                setForm((f) => ({
+                                  ...f,
+                                  classIds: checked
+                                    ? [...f.classIds, c.id]
+                                    : f.classIds.filter((id) => id !== c.id),
+                                  sectionId: "",
+                                  sectionName: "",
+                                }))
+                              }
+                            />
+                            {c.name}
+                          </label>
+                        ))}
+                    </div>
+                  )}
+                  {form.classIds.length > 0 && (
+                    <div className="border-t px-2 py-1.5 flex flex-wrap gap-1">
+                      {form.classIds.map((id) => {
+                        const cls = classes.find((c) => c.id === id);
+                        return cls ? (
+                          <Badge key={id} variant="secondary" className="text-xs gap-1">
+                            {cls.name}
+                            <button
+                              type="button"
+                              className="ml-0.5 hover:text-destructive"
+                              onClick={() => setForm((f) => ({ ...f, classIds: f.classIds.filter((x) => x !== id) }))}
+                            >×</button>
+                          </Badge>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-            {/* Section */}
+            {/* Section — disabled for multi-class new entries */}
             <div className="space-y-1">
               <Label>Section</Label>
-              <Select value={form.sectionId || "_none_"} onValueChange={handleSectionChange} disabled={!form.classId}>
-                <SelectTrigger><SelectValue placeholder="Select section" /></SelectTrigger>
+              <Select
+                value={form.sectionId || "_none_"}
+                onValueChange={handleSectionChange}
+                disabled={editing ? !form.classId : form.classIds.length !== 1}
+              >
+                <SelectTrigger><SelectValue placeholder={!editing && form.classIds.length > 1 ? "N/A for multiple classes" : "Select section"} /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="_none_">— Any —</SelectItem>
                   {filteredSections.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
