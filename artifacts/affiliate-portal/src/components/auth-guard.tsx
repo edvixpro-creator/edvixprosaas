@@ -11,8 +11,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-
 function ApplyForm({ email, onApplied }: { email: string; onApplied: () => void }) {
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -32,7 +30,7 @@ function ApplyForm({ email, onApplied }: { email: string; onApplied: () => void 
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`${BASE}/api/affiliate/register`, {
+      const res = await fetch(`/api/affiliate/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
