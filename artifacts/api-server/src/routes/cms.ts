@@ -558,13 +558,15 @@ router.post("/cms/content/bulk/delete", requireAuth, requirePlatformOwner, async
 // CONTENT — CRUD
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// GET /cms/content — list with optional ?type=&status=&q=&sort=
+// GET /cms/content — list with optional ?type=&status=&q=&sort=&categoryId=&featured=
 router.get("/cms/content", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
-    const { type, status, q, sort } = req.query as Record<string, string | undefined>;
+    const { type, status, q, sort, categoryId, featured } = req.query as Record<string, string | undefined>;
     const conditions = [];
     if (type && type !== "all") conditions.push(eq(cmsContentTable.type, type));
     if (status && status !== "all") conditions.push(eq(cmsContentTable.status, status));
+    if (categoryId && categoryId !== "all") conditions.push(eq(cmsContentTable.categoryId, categoryId));
+    if (featured === "true") conditions.push(eq(cmsContentTable.isFeatured, true));
     if (q) {
       conditions.push(
         or(
@@ -578,6 +580,8 @@ router.get("/cms/content", requireAuth, requirePlatformOwner, async (req, res): 
       ? desc(cmsContentTable.viewCount)
       : sort === "sort_order"
       ? cmsContentTable.sortOrder
+      : sort === "title"
+      ? cmsContentTable.title
       : desc(cmsContentTable.updatedAt);
 
     const rows = await db
@@ -585,7 +589,28 @@ router.get("/cms/content", requireAuth, requirePlatformOwner, async (req, res): 
       .from(cmsContentTable)
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(orderCol);
-    res.json(rows.map(serialize));
+
+    const serialized = rows.map(serialize);
+    if (q) {
+      const qLower = q.toLowerCase();
+      for (const item of serialized) {
+        const body = (item.body || "").replace(/[#*`_~\[\]()>]/g, " ");
+        const lower = body.toLowerCase();
+        const idx = lower.indexOf(qLower);
+        if (idx !== -1) {
+          const start = Math.max(0, idx - 60);
+          const end = Math.min(body.length, idx + q.length + 90);
+          let snip = body.slice(start, end).replace(/\s+/g, " ").trim();
+          if (start > 0) snip = "…" + snip;
+          if (end < body.length) snip += "…";
+          (item as any).snippet = snip;
+          (item as any).snippetMatchStart = start > 0 ? 1 + 60 : idx;
+          (item as any).snippetQuery = q;
+        }
+      }
+    }
+
+    res.json(serialized);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to list CMS content" });

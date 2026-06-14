@@ -22,6 +22,7 @@ import {
   History, Copy, RotateCcw, X, Folder,
   HelpCircle, Navigation, ArrowUp, ArrowDown,
   Download, Upload, AlertCircle, CheckCircle2,
+  LayoutList, LayoutGrid, ArrowUpDown, ChevronUp, ChevronDown,
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -52,6 +53,8 @@ interface CmsItem {
   categoryId: string | null;
   createdAt: string;
   updatedAt: string;
+  snippet?: string;
+  snippetQuery?: string;
 }
 
 interface Category {
@@ -136,6 +139,21 @@ function timeAgo(date: string) {
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}d ago`;
   return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function HighlightText({ text, query }: { text: string; query: string }) {
+  if (!query || !text) return <span>{text}</span>;
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  if (idx === -1) return <span>{text}</span>;
+  return (
+    <span>
+      {text.slice(0, idx)}
+      <mark className="bg-yellow-200 text-yellow-900 rounded px-0.5 not-italic font-medium">
+        {text.slice(idx, idx + query.length)}
+      </mark>
+      {text.slice(idx + query.length)}
+    </span>
+  );
 }
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -753,7 +771,12 @@ export default function CMSPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [sortMode, setSortMode] = useState<"recent" | "views" | "order">("recent");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [featuredOnly, setFeaturedOnly] = useState(false);
+  const [tagFilter, setTagFilter] = useState("");
+  const [sortMode, setSortMode] = useState<"recent" | "views" | "order" | "title">("recent");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [tableSort, setTableSort] = useState<{ col: "title" | "updatedAt" | "viewCount" | "sortOrder"; dir: "asc" | "desc" }>({ col: "updatedAt", dir: "desc" });
 
   // Selection / bulk
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -796,14 +819,16 @@ export default function CMSPage() {
       const params = new URLSearchParams();
       if (typeFilter !== "all") params.set("type", typeFilter);
       if (statusFilter !== "all") params.set("status", statusFilter);
+      if (categoryFilter !== "all") params.set("categoryId", categoryFilter);
       if (search.trim()) params.set("q", search.trim());
       if (sortMode === "views") params.set("sort", "views");
       if (sortMode === "order") params.set("sort", "sort_order");
+      if (sortMode === "title") params.set("sort", "title");
       const r = await fetch(`/api/cms/content?${params}`);
       if (r.ok) setItems(await r.json());
     } catch {}
     setLoading(false);
-  }, [typeFilter, statusFilter, search, sortMode]);
+  }, [typeFilter, statusFilter, categoryFilter, search, sortMode]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
 
@@ -829,11 +854,43 @@ export default function CMSPage() {
 
   // ── Filtered list ──────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return items.filter((i) =>
-      !q || i.title.toLowerCase().includes(q) || i.body.toLowerCase().includes(q) || i.tags?.toLowerCase().includes(q)
-    );
-  }, [items, search]);
+    return items.filter((i) => {
+      if (featuredOnly && !i.isFeatured) return false;
+      if (tagFilter) {
+        const tags = (i.tags || "").split(",").map(t => t.trim().toLowerCase()).filter(Boolean);
+        if (!tags.includes(tagFilter.toLowerCase())) return false;
+      }
+      return true;
+    });
+  }, [items, featuredOnly, tagFilter]);
+
+  // ── Tag cloud (from all loaded items) ──────────────────────────────────────
+  const tagCloud = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of items) {
+      if (!item.tags) continue;
+      for (const tag of item.tags.split(",").map(t => t.trim()).filter(Boolean)) {
+        counts[tag] = (counts[tag] || 0) + 1;
+      }
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 24);
+  }, [items]);
+
+  // ── Table-view sorted list ─────────────────────────────────────────────────
+  const tableSorted = useMemo(() => {
+    const arr = [...filtered];
+    arr.sort((a, b) => {
+      let va: string | number, vb: string | number;
+      if (tableSort.col === "title") { va = a.title.toLowerCase(); vb = b.title.toLowerCase(); }
+      else if (tableSort.col === "viewCount") { va = a.viewCount; vb = b.viewCount; }
+      else if (tableSort.col === "sortOrder") { va = a.sortOrder; vb = b.sortOrder; }
+      else { va = new Date(a.updatedAt).getTime(); vb = new Date(b.updatedAt).getTime(); }
+      if (va < vb) return tableSort.dir === "asc" ? -1 : 1;
+      if (va > vb) return tableSort.dir === "asc" ? 1 : -1;
+      return 0;
+    });
+    return arr;
+  }, [filtered, tableSort]);
 
   // ── Dialog helpers ─────────────────────────────────────────────────────────
   function openCreate() {
@@ -1073,10 +1130,18 @@ export default function CMSPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="pl-8 h-8 text-sm"
           />
+          {search && (
+            <button
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              onClick={() => setSearch("")}
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
         {section !== "navigation" && (
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="h-8 w-40 text-sm">
+            <SelectTrigger className="h-8 w-36 text-sm">
               <Filter size={12} className="mr-1.5 text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
@@ -1102,15 +1167,102 @@ export default function CMSPage() {
             <SelectItem value="archived">Archived</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={sortMode} onValueChange={(v) => setSortMode(v as typeof sortMode)}>
-          <SelectTrigger className="h-8 w-36 text-sm"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="recent">Recently Updated</SelectItem>
-            <SelectItem value="views">Top Content</SelectItem>
-            <SelectItem value="order">Sort Order</SelectItem>
-          </SelectContent>
-        </Select>
+        {categories.length > 0 && (
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger className="h-8 w-36 text-sm"><SelectValue placeholder="All Categories" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {viewMode === "cards" && (
+          <Select value={sortMode} onValueChange={(v) => setSortMode(v as typeof sortMode)}>
+            <SelectTrigger className="h-8 w-36 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recent">Recently Updated</SelectItem>
+              <SelectItem value="views">Top Views</SelectItem>
+              <SelectItem value="order">Sort Order</SelectItem>
+              <SelectItem value="title">Title A–Z</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+        <Button
+          variant={featuredOnly ? "default" : "outline"}
+          size="sm"
+          className={`h-8 gap-1.5 text-xs shrink-0 ${featuredOnly ? "bg-amber-500 hover:bg-amber-600 text-white border-amber-500" : ""}`}
+          onClick={() => setFeaturedOnly(f => !f)}
+          title="Featured only"
+        >
+          <Star size={12} className={featuredOnly ? "fill-white" : ""} />
+          Featured
+        </Button>
+        <div className="flex items-center border rounded-lg overflow-hidden h-8 shrink-0">
+          <button
+            className={`px-2 h-full flex items-center gap-1 text-xs transition-colors ${viewMode === "cards" ? "bg-[#1e3a5f] text-white" : "text-muted-foreground hover:bg-gray-100"}`}
+            onClick={() => setViewMode("cards")}
+            title="Card view"
+          >
+            <LayoutGrid size={13} />
+          </button>
+          <button
+            className={`px-2 h-full flex items-center gap-1 text-xs transition-colors ${viewMode === "table" ? "bg-[#1e3a5f] text-white" : "text-muted-foreground hover:bg-gray-100"}`}
+            onClick={() => setViewMode("table")}
+            title="Table view"
+          >
+            <LayoutList size={13} />
+          </button>
+        </div>
       </div>
+
+      {/* Active filter chips */}
+      {(tagFilter || (categoryFilter !== "all") || featuredOnly) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {tagFilter && (
+            <span className="inline-flex items-center gap-1 bg-blue-100 text-blue-700 text-[11px] font-medium px-2 py-0.5 rounded-full">
+              <Tag size={9} /> #{tagFilter}
+              <button className="ml-0.5 hover:text-blue-900" onClick={() => setTagFilter("")}><X size={9} /></button>
+            </span>
+          )}
+          {categoryFilter !== "all" && (
+            <span className="inline-flex items-center gap-1 bg-purple-100 text-purple-700 text-[11px] font-medium px-2 py-0.5 rounded-full">
+              <Folder size={9} /> {categories.find(c => c.id === categoryFilter)?.name ?? "Category"}
+              <button className="ml-0.5 hover:text-purple-900" onClick={() => setCategoryFilter("all")}><X size={9} /></button>
+            </span>
+          )}
+          {featuredOnly && (
+            <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 text-[11px] font-medium px-2 py-0.5 rounded-full">
+              <Star size={9} /> Featured only
+              <button className="ml-0.5 hover:text-amber-900" onClick={() => setFeaturedOnly(false)}><X size={9} /></button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Tag cloud */}
+      {tagCloud.length > 0 && !search && (
+        <div className="bg-white rounded-xl border p-3">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Tags</p>
+          <div className="flex flex-wrap gap-1.5">
+            {tagCloud.map(([tag, count]) => (
+              <button
+                key={tag}
+                onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
+                className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-colors ${
+                  tagFilter === tag
+                    ? "bg-[#1e3a5f] text-white border-[#1e3a5f]"
+                    : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 hover:text-gray-800"
+                }`}
+              >
+                #{tag}
+                <span className={`text-[10px] ${tagFilter === tag ? "text-white/70" : "text-muted-foreground"}`}>{count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Bulk action bar */}
       {selected.size > 0 && (
@@ -1166,7 +1318,166 @@ export default function CMSPage() {
             <Plus size={13} /> Create Content
           </Button>
         </div>
+      ) : viewMode === "table" ? (
+        /* ── Table view ── */
+        <div className="bg-white rounded-xl border overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-gray-50 text-[11px] text-muted-foreground uppercase tracking-wide">
+                  <th className="w-8 px-3 py-2.5">
+                    <Checkbox
+                      checked={selected.size > 0 && selected.size === filtered.length}
+                      onCheckedChange={toggleSelectAll}
+                    />
+                  </th>
+                  <th className="px-3 py-2.5 text-left">
+                    <button
+                      className="flex items-center gap-1 hover:text-foreground transition-colors"
+                      onClick={() => setTableSort(s => ({ col: "title", dir: s.col === "title" ? (s.dir === "asc" ? "desc" : "asc") : "asc" }))}
+                    >
+                      Title
+                      {tableSort.col === "title"
+                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
+                        : <ArrowUpDown size={11} className="opacity-40" />}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-left hidden sm:table-cell">Status / Type</th>
+                  <th className="px-3 py-2.5 text-left hidden lg:table-cell">Tags</th>
+                  <th className="px-3 py-2.5 text-right">
+                    <button
+                      className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
+                      onClick={() => setTableSort(s => ({ col: "viewCount", dir: s.col === "viewCount" ? (s.dir === "asc" ? "desc" : "asc") : "desc" }))}
+                    >
+                      Views
+                      {tableSort.col === "viewCount"
+                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
+                        : <ArrowUpDown size={11} className="opacity-40" />}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right hidden md:table-cell">
+                    <button
+                      className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
+                      onClick={() => setTableSort(s => ({ col: "updatedAt", dir: s.col === "updatedAt" ? (s.dir === "asc" ? "desc" : "asc") : "desc" }))}
+                    >
+                      Updated
+                      {tableSort.col === "updatedAt"
+                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
+                        : <ArrowUpDown size={11} className="opacity-40" />}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right hidden lg:table-cell">
+                    <button
+                      className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
+                      onClick={() => setTableSort(s => ({ col: "sortOrder", dir: s.col === "sortOrder" ? (s.dir === "asc" ? "desc" : "asc") : "asc" }))}
+                    >
+                      Order
+                      {tableSort.col === "sortOrder"
+                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
+                        : <ArrowUpDown size={11} className="opacity-40" />}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {tableSorted.map((item) => {
+                  const tm = TYPE_META[item.type] || TYPE_META.post;
+                  const sm = STATUS_META[item.status] || STATUS_META.draft;
+                  const TypeIcon = tm.icon;
+                  const isSelected = selected.has(item.id);
+                  return (
+                    <tr key={item.id} className={`group hover:bg-gray-50 transition-colors ${isSelected ? "bg-blue-50/40" : ""}`}>
+                      <td className="px-3 py-2">
+                        <Checkbox checked={isSelected} onCheckedChange={() => toggleSelect(item.id)} />
+                      </td>
+                      <td className="px-3 py-2 max-w-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className={`w-6 h-6 rounded flex items-center justify-center shrink-0 ${tm.bg}`}>
+                            <TypeIcon size={11} className={tm.color} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              <p className="font-medium text-xs truncate max-w-[180px]">
+                                {search.trim()
+                                  ? <HighlightText text={item.title} query={search.trim()} />
+                                  : item.title}
+                              </p>
+                              {item.isFeatured && <Star size={10} className="text-amber-500 shrink-0" fill="currentColor" />}
+                            </div>
+                            <p className="text-[10px] font-mono text-gray-400 truncate">/{item.slug}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 hidden sm:table-cell">
+                        <div className="flex flex-col gap-0.5">
+                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full w-fit ${sm.color}`}>{sm.label}</span>
+                          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full w-fit ${tm.bg} ${tm.color}`}>{tm.label}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 hidden lg:table-cell">
+                        {item.tags ? (
+                          <div className="flex flex-wrap gap-1 max-w-[150px]">
+                            {item.tags.split(",").slice(0, 3).map(t => t.trim()).filter(Boolean).map(tag => (
+                              <button
+                                key={tag}
+                                onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
+                                className={`text-[10px] px-1.5 py-0.5 rounded-full border transition-colors ${tagFilter === tag ? "bg-[#1e3a5f] text-white border-[#1e3a5f]" : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"}`}
+                              >
+                                #{tag}
+                              </button>
+                            ))}
+                          </div>
+                        ) : <span className="text-gray-300 text-[10px]">—</span>}
+                      </td>
+                      <td className="px-3 py-2 text-right text-xs text-muted-foreground">
+                        {item.viewCount > 0 ? <span className="text-blue-600 font-medium">{item.viewCount}</span> : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-right text-[11px] text-muted-foreground hidden md:table-cell whitespace-nowrap">
+                        {timeAgo(item.updatedAt)}
+                      </td>
+                      <td className="px-3 py-2 text-right text-xs text-muted-foreground hidden lg:table-cell">
+                        {item.sortOrder}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-0.5 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" title="Edit" onClick={() => openEdit(item)}>
+                            <Edit2 size={11} />
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" title="History" onClick={() => { setRevContentId(item.id); setRevDrawerOpen(true); }}>
+                            <History size={11} />
+                          </Button>
+                          {item.status === "draft" && (
+                            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-green-600 hover:bg-green-50" title="Publish"
+                              disabled={actionLoading === item.id + "publish"} onClick={() => handleAction(item.id, "publish")}>
+                              <Globe size={11} />
+                            </Button>
+                          )}
+                          {item.status === "published" && (
+                            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-amber-600 hover:bg-amber-50" title="Unpublish"
+                              disabled={actionLoading === item.id + "unpublish"} onClick={() => handleAction(item.id, "unpublish")}>
+                              <EyeOff size={11} />
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400 hover:text-red-600 hover:bg-red-50" title="Delete"
+                            disabled={actionLoading === item.id + "delete"}
+                            onClick={() => { if (confirm(`Delete "${item.title}"?`)) handleAction(item.id, "delete"); }}>
+                            <Trash2 size={11} />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-3 py-2 border-t bg-gray-50 text-[11px] text-muted-foreground">
+            {filtered.length} item{filtered.length !== 1 ? "s" : ""}
+          </div>
+        </div>
       ) : (
+        /* ── Card view ── */
         <div className="space-y-2">
           {/* Select all row */}
           <div className="flex items-center gap-2 px-1">
@@ -1174,7 +1485,7 @@ export default function CMSPage() {
               checked={selected.size > 0 && selected.size === filtered.length}
               onCheckedChange={toggleSelectAll}
             />
-            <span className="text-xs text-muted-foreground">Select all</span>
+            <span className="text-xs text-muted-foreground">Select all ({filtered.length})</span>
           </div>
           {filtered.map((item) => {
             const tm = TYPE_META[item.type] || TYPE_META.post;
@@ -1198,12 +1509,21 @@ export default function CMSPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <h3 className="font-semibold text-sm text-foreground truncate">{item.title}</h3>
+                        <h3 className="font-semibold text-sm text-foreground truncate">
+                          {search.trim()
+                            ? <HighlightText text={item.title} query={search.trim()} />
+                            : item.title}
+                        </h3>
                         {item.isFeatured && <Star size={11} className="text-amber-500 shrink-0" fill="currentColor" />}
                       </div>
-                      {item.excerpt && (
+                      {/* Highlighted body snippet */}
+                      {search.trim() && item.snippet ? (
+                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 italic">
+                          <HighlightText text={item.snippet} query={item.snippetQuery ?? search.trim()} />
+                        </p>
+                      ) : item.excerpt ? (
                         <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{item.excerpt}</p>
-                      )}
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${sm.color}`}>{sm.label}</span>
@@ -1212,7 +1532,20 @@ export default function CMSPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5 text-[10px] text-muted-foreground">
                     {item.author && <span className="flex items-center gap-0.5"><User size={9} /> {item.author}</span>}
-                    {item.tags && <span className="flex items-center gap-0.5"><Tag size={9} /> {item.tags.split(",").slice(0, 2).map(t => t.trim()).join(", ")}</span>}
+                    {item.tags && (
+                      <span className="flex items-center gap-0.5 flex-wrap">
+                        <Tag size={9} />
+                        {item.tags.split(",").slice(0, 3).map(t => t.trim()).filter(Boolean).map(tag => (
+                          <button
+                            key={tag}
+                            onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
+                            className={`underline-offset-2 hover:underline ${tagFilter === tag ? "font-semibold text-[#1e3a5f]" : ""}`}
+                          >
+                            #{tag}
+                          </button>
+                        ))}
+                      </span>
+                    )}
                     {item.viewCount > 0 && (
                       <span className="flex items-center gap-0.5 text-blue-600">
                         <BarChart2 size={9} /> {item.viewCount} views
