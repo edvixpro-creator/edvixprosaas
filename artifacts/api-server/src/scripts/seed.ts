@@ -39,6 +39,12 @@ function daysAgo(n: number) {
   return d;
 }
 
+function daysFromNow(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d;
+}
+
 function monthStart(year: number, month: number) {
   return new Date(year, month, 1);
 }
@@ -233,9 +239,11 @@ async function main() {
   const exams = await db
     .insert(examsTable)
     .values([
-      { schoolId, name: "Mid-Term Math",    termId: term1.id, subjectId: subjects[0].id, classId: classes[0].id, maxMarks: 100, date: isoDate(new Date(2025, 9, 15)) },
-      { schoolId, name: "Mid-Term English", termId: term1.id, subjectId: subjects[1].id, classId: classes[0].id, maxMarks: 100, date: isoDate(new Date(2025, 9, 17)) },
-      { schoolId, name: "Mid-Term Science", termId: term1.id, subjectId: subjects[2].id, classId: classes[1].id, maxMarks: 100, date: isoDate(new Date(2025, 9, 19)) },
+      { schoolId, name: "Mid-Term Math",    termId: term1.id, subjectId: subjects[0].id, classId: classes[0].id, maxMarks: 100, date: isoDate(new Date(2025, 9, 15)), status: "result_declared" },
+      { schoolId, name: "Mid-Term English", termId: term1.id, subjectId: subjects[1].id, classId: classes[0].id, maxMarks: 100, date: isoDate(new Date(2025, 9, 17)), status: "result_declared" },
+      { schoolId, name: "Mid-Term Science", termId: term1.id, subjectId: subjects[2].id, classId: classes[1].id, maxMarks: 100, date: isoDate(new Date(2025, 9, 19)), status: "completed" },
+      { schoolId, name: "Final Exam – Math",    termId: term1.id, subjectId: subjects[0].id, classId: classes[0].id, maxMarks: 100, date: isoDate(daysFromNow(12)) },
+      { schoolId, name: "Final Exam – Science", termId: term1.id, subjectId: subjects[2].id, classId: classes[1].id, maxMarks: 100, date: isoDate(daysFromNow(15)) },
     ])
     .returning();
 
@@ -436,66 +444,68 @@ async function main() {
   console.log("Seeding fee payments...");
   await db.insert(feePaymentsTable).values([
     // Emma – all paid, multiple methods
-    { schoolId, invoiceId: invoices[0].id,  studentId: students[0].id,  amount: 1200, method: "bank_transfer", reference: "TXN-20250910-001", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[1].id,  studentId: students[0].id,  amount: 1200, method: "jazzcash",      reference: "JZ-20251101-002",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[2].id,  studentId: students[0].id,  amount: 1200, method: "easypaisa",     reference: "EP-20251122-003",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[3].id,  studentId: students[0].id,  amount: 450,  method: "bank_transfer", reference: "TXN-20250910-004", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[4].id,  studentId: students[0].id,  amount: 150,  method: "cash",          reference: "RCP-SEP-001",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[0].id,  studentId: students[0].id,  amount: 1200, method: "bank_transfer", reference: "TXN-20250910-001", receivedBy: "Ahmed Khan",     createdAt: daysAgo(62) },
+    { schoolId, invoiceId: invoices[1].id,  studentId: students[0].id,  amount: 1200, method: "jazzcash",      reference: "JZ-20251101-002",  receivedBy: "System",         createdAt: daysAgo(32) },
+    { schoolId, invoiceId: invoices[2].id,  studentId: students[0].id,  amount: 1200, method: "easypaisa",     reference: "EP-20251122-003",  receivedBy: "System",         createdAt: daysAgo(8) },
+    { schoolId, invoiceId: invoices[3].id,  studentId: students[0].id,  amount: 450,  method: "bank_transfer", reference: "TXN-20250910-004", receivedBy: "Ahmed Khan",     createdAt: daysAgo(62) },
+    { schoolId, invoiceId: invoices[4].id,  studentId: students[0].id,  amount: 150,  method: "cash",          reference: "RCP-SEP-001",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(60) },
     // Liam – partial
-    { schoolId, invoiceId: invoices[5].id,  studentId: students[1].id,  amount: 600,  method: "cash",          reference: "RCP-SEP-002",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[5].id,  studentId: students[1].id,  amount: 600,  method: "cash",          reference: "RCP-SEP-002",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(50) },
     // Mia – all paid
-    { schoolId, invoiceId: invoices[9].id,  studentId: students[2].id,  amount: 1200, method: "cheque",        reference: "CHQ-44512",        receivedBy: "Sarah Mitchell" },
-    { schoolId, invoiceId: invoices[10].id, studentId: students[2].id,  amount: 1200, method: "bank_transfer", reference: "TXN-20251025-005", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[11].id, studentId: students[2].id,  amount: 1200, method: "online",        reference: "ONLN-20251125-006",receivedBy: "System" },
-    { schoolId, invoiceId: invoices[12].id, studentId: students[2].id,  amount: 200,  method: "cash",          reference: "RCP-OCT-003",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[9].id,  studentId: students[2].id,  amount: 1200, method: "cheque",        reference: "CHQ-44512",        receivedBy: "Sarah Mitchell", createdAt: daysAgo(55) },
+    { schoolId, invoiceId: invoices[10].id, studentId: students[2].id,  amount: 1200, method: "bank_transfer", reference: "TXN-20251025-005", receivedBy: "Ahmed Khan",     createdAt: daysAgo(25) },
+    { schoolId, invoiceId: invoices[11].id, studentId: students[2].id,  amount: 1200, method: "online",        reference: "ONLN-20251125-006",receivedBy: "System",         createdAt: daysAgo(5) },
+    { schoolId, invoiceId: invoices[12].id, studentId: students[2].id,  amount: 200,  method: "cash",          reference: "RCP-OCT-003",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(40) },
     // Zara – Sep paid, Oct partial
-    { schoolId, invoiceId: invoices[17].id, studentId: students[4].id,  amount: 1200, method: "online",        reference: "ONLN-20250915-007",receivedBy: "System" },
-    { schoolId, invoiceId: invoices[18].id, studentId: students[4].id,  amount: 600,  method: "cash",          reference: "RCP-OCT-004",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[17].id, studentId: students[4].id,  amount: 1200, method: "online",        reference: "ONLN-20250915-007",receivedBy: "System",         createdAt: daysAgo(58) },
+    { schoolId, invoiceId: invoices[18].id, studentId: students[4].id,  amount: 600,  method: "cash",          reference: "RCP-OCT-004",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(30) },
     // Olivia – Sep+Oct paid, Nov partial
-    { schoolId, invoiceId: invoices[20].id, studentId: students[5].id,  amount: 1350, method: "jazzcash",      reference: "JZ-20250912-008",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[21].id, studentId: students[5].id,  amount: 1350, method: "jazzcash",      reference: "JZ-20251014-009",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[22].id, studentId: students[5].id,  amount: 800,  method: "cash",          reference: "RCP-NOV-005",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[20].id, studentId: students[5].id,  amount: 1350, method: "jazzcash",      reference: "JZ-20250912-008",  receivedBy: "System",         createdAt: daysAgo(58) },
+    { schoolId, invoiceId: invoices[21].id, studentId: students[5].id,  amount: 1350, method: "jazzcash",      reference: "JZ-20251014-009",  receivedBy: "System",         createdAt: daysAgo(28) },
+    { schoolId, invoiceId: invoices[22].id, studentId: students[5].id,  amount: 800,  method: "cash",          reference: "RCP-NOV-005",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(7) },
     // Sara – all paid
-    { schoolId, invoiceId: invoices[27].id, studentId: students[7].id,  amount: 1350, method: "cheque",        reference: "CHQ-44513",        receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[28].id, studentId: students[7].id,  amount: 1350, method: "bank_transfer", reference: "TXN-20251016-010", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[29].id, studentId: students[7].id,  amount: 1350, method: "easypaisa",     reference: "EP-20251126-011",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[30].id, studentId: students[7].id,  amount: 450,  method: "cheque",        reference: "CHQ-44514",        receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[27].id, studentId: students[7].id,  amount: 1350, method: "cheque",        reference: "CHQ-44513",        receivedBy: "Ahmed Khan",     createdAt: daysAgo(60) },
+    { schoolId, invoiceId: invoices[28].id, studentId: students[7].id,  amount: 1350, method: "bank_transfer", reference: "TXN-20251016-010", receivedBy: "Ahmed Khan",     createdAt: daysAgo(30) },
+    { schoolId, invoiceId: invoices[29].id, studentId: students[7].id,  amount: 1350, method: "easypaisa",     reference: "EP-20251126-011",  receivedBy: "System",         createdAt: daysAgo(4) },
+    { schoolId, invoiceId: invoices[30].id, studentId: students[7].id,  amount: 450,  method: "cheque",        reference: "CHQ-44514",        receivedBy: "Ahmed Khan",     createdAt: daysAgo(60) },
     // Hamza – partial
-    { schoolId, invoiceId: invoices[31].id, studentId: students[8].id,  amount: 700,  method: "cash",          reference: "RCP-SEP-006",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[31].id, studentId: students[8].id,  amount: 700,  method: "cash",          reference: "RCP-SEP-006",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(45) },
     // Isha – Sep+Oct paid
-    { schoolId, invoiceId: invoices[34].id, studentId: students[9].id,  amount: 1350, method: "online",        reference: "ONLN-20250918-012",receivedBy: "System" },
-    { schoolId, invoiceId: invoices[35].id, studentId: students[9].id,  amount: 1350, method: "online",        reference: "ONLN-20251020-013",receivedBy: "System" },
+    { schoolId, invoiceId: invoices[34].id, studentId: students[9].id,  amount: 1350, method: "online",        reference: "ONLN-20250918-012",receivedBy: "System",         createdAt: daysAgo(58) },
+    { schoolId, invoiceId: invoices[35].id, studentId: students[9].id,  amount: 1350, method: "online",        reference: "ONLN-20251020-013",receivedBy: "System",         createdAt: daysAgo(29) },
     // Sophia – all paid
-    { schoolId, invoiceId: invoices[36].id, studentId: students[10].id, amount: 1500, method: "bank_transfer", reference: "TXN-20250908-014", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[37].id, studentId: students[10].id, amount: 1500, method: "bank_transfer", reference: "TXN-20251010-015", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[38].id, studentId: students[10].id, amount: 1500, method: "bank_transfer", reference: "TXN-20251124-016", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[39].id, studentId: students[10].id, amount: 300,  method: "cash",          reference: "RCP-SEP-007",      receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[40].id, studentId: students[10].id, amount: 250,  method: "cash",          reference: "RCP-SEP-008",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[36].id, studentId: students[10].id, amount: 1500, method: "bank_transfer", reference: "TXN-20250908-014", receivedBy: "Ahmed Khan",     createdAt: daysAgo(61) },
+    { schoolId, invoiceId: invoices[37].id, studentId: students[10].id, amount: 1500, method: "bank_transfer", reference: "TXN-20251010-015", receivedBy: "Ahmed Khan",     createdAt: daysAgo(31) },
+    { schoolId, invoiceId: invoices[38].id, studentId: students[10].id, amount: 1500, method: "bank_transfer", reference: "TXN-20251124-016", receivedBy: "Ahmed Khan",     createdAt: daysAgo(6) },
+    { schoolId, invoiceId: invoices[39].id, studentId: students[10].id, amount: 300,  method: "cash",          reference: "RCP-SEP-007",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(61) },
+    { schoolId, invoiceId: invoices[40].id, studentId: students[10].id, amount: 250,  method: "cash",          reference: "RCP-SEP-008",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(61) },
     // James – partial
-    { schoolId, invoiceId: invoices[41].id, studentId: students[11].id, amount: 750,  method: "cash",          reference: "RCP-SEP-009",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[41].id, studentId: students[11].id, amount: 750,  method: "cash",          reference: "RCP-SEP-009",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(50) },
     // Lucas – partial
-    { schoolId, invoiceId: invoices[44].id, studentId: students[12].id, amount: 300,  method: "cash",          reference: "RCP-SEP-010",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[44].id, studentId: students[12].id, amount: 300,  method: "cash",          reference: "RCP-SEP-010",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(55) },
     // Ali – all paid
-    { schoolId, invoiceId: invoices[46].id, studentId: students[13].id, amount: 1500, method: "easypaisa",     reference: "EP-20250911-017",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[47].id, studentId: students[13].id, amount: 1500, method: "easypaisa",     reference: "EP-20251013-018",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[48].id, studentId: students[13].id, amount: 1500, method: "easypaisa",     reference: "EP-20251123-019",  receivedBy: "System" },
+    { schoolId, invoiceId: invoices[46].id, studentId: students[13].id, amount: 1500, method: "easypaisa",     reference: "EP-20250911-017",  receivedBy: "System",         createdAt: daysAgo(57) },
+    { schoolId, invoiceId: invoices[47].id, studentId: students[13].id, amount: 1500, method: "easypaisa",     reference: "EP-20251013-018",  receivedBy: "System",         createdAt: daysAgo(27) },
+    { schoolId, invoiceId: invoices[48].id, studentId: students[13].id, amount: 1500, method: "easypaisa",     reference: "EP-20251123-019",  receivedBy: "System",         createdAt: daysAgo(7) },
     // Nadia – Sep paid
-    { schoolId, invoiceId: invoices[49].id, studentId: students[14].id, amount: 1500, method: "cheque",        reference: "CHQ-44515",        receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[49].id, studentId: students[14].id, amount: 1500, method: "cheque",        reference: "CHQ-44515",        receivedBy: "Ahmed Khan",     createdAt: daysAgo(56) },
     // Aisha – all paid
-    { schoolId, invoiceId: invoices[51].id, studentId: students[15].id, amount: 1650, method: "bank_transfer", reference: "TXN-20250907-020", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[52].id, studentId: students[15].id, amount: 1650, method: "bank_transfer", reference: "TXN-20251009-021", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[53].id, studentId: students[15].id, amount: 1650, method: "jazzcash",      reference: "JZ-20251121-022",  receivedBy: "System" },
-    { schoolId, invoiceId: invoices[54].id, studentId: students[15].id, amount: 500,  method: "bank_transfer", reference: "TXN-20250907-023", receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[51].id, studentId: students[15].id, amount: 1650, method: "bank_transfer", reference: "TXN-20250907-020", receivedBy: "Ahmed Khan",     createdAt: daysAgo(63) },
+    { schoolId, invoiceId: invoices[52].id, studentId: students[15].id, amount: 1650, method: "bank_transfer", reference: "TXN-20251009-021", receivedBy: "Ahmed Khan",     createdAt: daysAgo(33) },
+    { schoolId, invoiceId: invoices[53].id, studentId: students[15].id, amount: 1650, method: "jazzcash",      reference: "JZ-20251121-022",  receivedBy: "System",         createdAt: daysAgo(9) },
+    { schoolId, invoiceId: invoices[54].id, studentId: students[15].id, amount: 500,  method: "bank_transfer", reference: "TXN-20250907-023", receivedBy: "Ahmed Khan",     createdAt: daysAgo(63) },
     // Rania – Sep+Oct paid
-    { schoolId, invoiceId: invoices[59].id, studentId: students[17].id, amount: 1650, method: "online",        reference: "ONLN-20250920-024",receivedBy: "System" },
-    { schoolId, invoiceId: invoices[60].id, studentId: students[17].id, amount: 1650, method: "online",        reference: "ONLN-20251022-025",receivedBy: "System" },
+    { schoolId, invoiceId: invoices[59].id, studentId: students[17].id, amount: 1650, method: "online",        reference: "ONLN-20250920-024",receivedBy: "System",         createdAt: daysAgo(60) },
+    { schoolId, invoiceId: invoices[60].id, studentId: students[17].id, amount: 1650, method: "online",        reference: "ONLN-20251022-025",receivedBy: "System",         createdAt: daysAgo(30) },
     // Faisal – partial
-    { schoolId, invoiceId: invoices[61].id, studentId: students[18].id, amount: 800,  method: "cash",          reference: "RCP-SEP-011",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[61].id, studentId: students[18].id, amount: 800,  method: "cash",          reference: "RCP-SEP-011",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(50) },
     // Layla – all paid
-    { schoolId, invoiceId: invoices[63].id, studentId: students[19].id, amount: 1650, method: "cheque",        reference: "CHQ-44516",        receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[64].id, studentId: students[19].id, amount: 1650, method: "cheque",        reference: "CHQ-44517",        receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[65].id, studentId: students[19].id, amount: 1650, method: "bank_transfer", reference: "TXN-20251125-026", receivedBy: "Ahmed Khan" },
-    { schoolId, invoiceId: invoices[66].id, studentId: students[19].id, amount: 200,  method: "cash",          reference: "RCP-OCT-012",      receivedBy: "Ahmed Khan" },
+    { schoolId, invoiceId: invoices[63].id, studentId: students[19].id, amount: 1650, method: "cheque",        reference: "CHQ-44516",        receivedBy: "Ahmed Khan",     createdAt: daysAgo(64) },
+    { schoolId, invoiceId: invoices[64].id, studentId: students[19].id, amount: 1650, method: "cheque",        reference: "CHQ-44517",        receivedBy: "Ahmed Khan",     createdAt: daysAgo(34) },
+    { schoolId, invoiceId: invoices[65].id, studentId: students[19].id, amount: 1650, method: "bank_transfer", reference: "TXN-20251125-026", receivedBy: "Ahmed Khan",     createdAt: daysAgo(10) },
+    { schoolId, invoiceId: invoices[66].id, studentId: students[19].id, amount: 200,  method: "cash",          reference: "RCP-OCT-012",      receivedBy: "Ahmed Khan",     createdAt: daysAgo(40) },
+    // Today's collection – for dashboard demo
+    { schoolId, invoiceId: invoices[29].id, studentId: students[7].id,  amount: 1350, method: "cash",          reference: "RCP-TODAY-001",    receivedBy: "Ahmed Khan",     createdAt: new Date() },
   ]);
 
   // ─── Fee Concessions ────────────────────────────────────────────────────────

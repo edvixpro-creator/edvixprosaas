@@ -698,9 +698,14 @@ router.get("/exams/analytics", async (req, res): Promise<void> => {
   const ctx = getCtx(req);
   const allExams = await db.select().from(examsTable).where(eq(examsTable.schoolId, ctx.schoolId!));
   const today = new Date().toISOString().slice(0, 10);
+  // Recent: exams with a past/today date OR no date (show by createdAt desc)
   const recent = allExams
-    .filter(e => e.date && e.date <= today)
-    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+    .filter(e => !e.date || e.date <= today)
+    .sort((a, b) => {
+      const da = a.date ?? a.createdAt?.toISOString().slice(0, 10) ?? "";
+      const db2 = b.date ?? b.createdAt?.toISOString().slice(0, 10) ?? "";
+      return db2.localeCompare(da);
+    })
     .slice(0, 5);
   const upcoming = allExams
     .filter(e => e.date && e.date > today)
@@ -712,8 +717,8 @@ router.get("/exams/analytics", async (req, res): Promise<void> => {
   ]);
   res.json({
     totalExams: allExams.length,
-    testCount: allExams.filter(e => e.category === "test").length,
-    termExamCount: allExams.filter(e => e.category === "term_exam").length,
+    testCount: allExams.filter(e => !e.termId).length,
+    termExamCount: allExams.filter(e => !!e.termId).length,
     completedCount: allExams.filter(e => e.status === "completed" || e.status === "result_declared").length,
     pendingResultCount: allExams.filter(e => e.status === "completed").length,
     avgPassRate: null,
