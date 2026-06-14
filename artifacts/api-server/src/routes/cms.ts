@@ -11,6 +11,27 @@ import { getAuth } from "@clerk/express";
 import { usersTable } from "@workspace/db";
 import { requireAuth, requirePlatformOwner } from "../lib/auth";
 
+// ─── CSV helpers (defined early so publicCmsRouter can use them) ──────────────
+
+const CSV_HEADERS = [
+  "id", "type", "title", "status", "author", "excerpt", "body",
+  "tags", "categoryId", "coverImageUrl",
+  "metaTitle", "metaDescription", "ogImageUrl", "canonicalUrl",
+  "isFeatured", "sortOrder",
+];
+
+function csvEscape(val: unknown): string {
+  const s = val == null ? "" : String(val);
+  if (s.includes('"') || s.includes(",") || s.includes("\n") || s.includes("\r")) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function csvRow(values: unknown[]): string {
+  return values.map(csvEscape).join(",");
+}
+
 // ─── Public CMS Router (registered before requireAuth) ───────────────────────
 // GET /cms/content/:id — unified public+owner handler at the canonical path.
 //   Published items: served to everyone, viewCount incremented.
@@ -19,6 +40,41 @@ import { requireAuth, requirePlatformOwner } from "../lib/auth";
 // GET /public/cms/content[/:id] — additional explicit public-only endpoints for
 //   external consumers (landing page, portals) that must never see unpublished content.
 const publicCmsRouter = Router();
+
+// GET /cms/content/import-template — must be before /:id to avoid wildcard capture
+publicCmsRouter.get("/cms/content/import-template", async (req, res): Promise<void> => {
+  // Require authenticated platform owner (inline check, same pattern as /:id)
+  const auth = getAuth(req);
+  if (!auth?.userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const [dbUser] = await db
+    .select({ isPlatformOwner: usersTable.isPlatformOwner })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId));
+  if (!dbUser?.isPlatformOwner) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  const example = [
+    "",                                  // id — leave blank to create new; fill in to update existing
+    "post",                              // type — post | article | announcement | testimonial | page | faq | nav
+    "My First Post",                     // title
+    "draft",                             // status — draft | published | archived | scheduled
+    "Jane Smith",                        // author
+    "A short summary of the content.",   // excerpt
+    "Full body text goes here.",         // body
+    "education,tips",                    // tags — comma-separated
+    "",                                  // categoryId — UUID of an existing category (optional)
+    "",                                  // coverImageUrl — https://... (optional)
+    "",                                  // metaTitle (optional, defaults to title)
+    "",                                  // metaDescription (optional)
+    "",                                  // ogImageUrl (optional)
+    "",                                  // canonicalUrl (optional)
+    "false",                             // isFeatured — true | false
+    "0",                                 // sortOrder — integer
+  ];
+  const lines = [csvRow(CSV_HEADERS), csvRow(example)];
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="cms-import-template.csv"');
+  res.send(lines.join("\n"));
+});
 
 publicCmsRouter.get("/cms/content/:id", async (req, res): Promise<void> => {
   try {
@@ -297,25 +353,6 @@ router.post("/cms/content/:id/schedule", requireAuth, requirePlatformOwner, asyn
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONTENT — IMPORT / EXPORT  (must be before /:id)
 // ═══════════════════════════════════════════════════════════════════════════════
-
-const CSV_HEADERS = [
-  "id", "type", "title", "status", "author", "excerpt", "body",
-  "tags", "categoryId", "coverImageUrl",
-  "metaTitle", "metaDescription", "ogImageUrl", "canonicalUrl",
-  "isFeatured", "sortOrder",
-];
-
-function csvEscape(val: unknown): string {
-  const s = val == null ? "" : String(val);
-  if (s.includes('"') || s.includes(",") || s.includes("\n") || s.includes("\r")) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
-
-function csvRow(values: unknown[]): string {
-  return values.map(csvEscape).join(",");
-}
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];

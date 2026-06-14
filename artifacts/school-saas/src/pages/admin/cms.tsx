@@ -1043,6 +1043,26 @@ export default function CMSPage() {
     setExporting(false);
   }
 
+  // ── Download Template ───────────────────────────────────────────────────────
+  async function handleDownloadTemplate() {
+    try {
+      const r = await fetch("/api/cms/content/import-template");
+      if (!r.ok) throw new Error(await r.text());
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cms-import-template.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast({ title: "Template downloaded" });
+    } catch (err) {
+      toast({ title: "Download failed", description: String(err), variant: "destructive" });
+    }
+  }
+
   // ── Import ─────────────────────────────────────────────────────────────────
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -1142,6 +1162,16 @@ export default function CMSPage() {
             className="hidden"
             onChange={handleImportFile}
           />
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-sm"
+            onClick={handleDownloadTemplate}
+            title="Download a blank CSV template with all supported columns and an example row"
+          >
+            <Download size={13} />
+            Download Template
+          </Button>
           <Button
             variant="outline"
             size="sm"
