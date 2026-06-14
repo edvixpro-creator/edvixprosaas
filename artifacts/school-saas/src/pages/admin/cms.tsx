@@ -800,6 +800,13 @@ export default function CMSPage() {
   // Import / Export
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{
+    current: number;
+    total: number;
+    created: number;
+    updated: number;
+    errors: { row: number; message: string }[];
+  } | null>(null);
   const [importResult, setImportResult] = useState<{
     created: number;
     updated: number;
@@ -1042,6 +1049,7 @@ export default function CMSPage() {
     if (!file) return;
     e.target.value = "";
     setImporting(true);
+    setImportProgress(null);
     try {
       const csv = await file.text();
       const r = await fetch("/api/cms/content/import", {
@@ -1049,14 +1057,63 @@ export default function CMSPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csv }),
       });
-      const data = await r.json();
-      if (!r.ok) {
+
+      // If the server responded with a plain JSON error (before SSE headers), handle it
+      const contentType = r.headers.get("content-type") ?? "";
+      if (!contentType.includes("text/event-stream")) {
+        const data = await r.json();
         toast({ title: "Import failed", description: data.error || "Unknown error", variant: "destructive" });
-      } else {
-        setImportResult(data);
-        fetchItems();
+        setImporting(false);
+        return;
       }
+
+      // Read the SSE stream
+      const reader = r.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      const parseEvents = (chunk: string) => {
+        buffer += chunk;
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop() ?? "";
+        for (const part of parts) {
+          const lines = part.split("\n");
+          let event = "message";
+          let dataStr = "";
+          for (const line of lines) {
+            if (line.startsWith("event: ")) event = line.slice(7).trim();
+            else if (line.startsWith("data: ")) dataStr = line.slice(6);
+          }
+          if (!dataStr) continue;
+          try {
+            const payload = JSON.parse(dataStr);
+            if (event === "start") {
+              setImportProgress({ current: 0, total: payload.total, created: 0, updated: 0, errors: [] });
+            } else if (event === "progress") {
+              setImportProgress({ current: payload.current, total: payload.total, created: payload.created, updated: payload.updated, errors: payload.errors });
+            } else if (event === "done") {
+              setImportProgress(null);
+              setImportResult({ created: payload.created, updated: payload.updated, errors: payload.errors });
+              fetchItems();
+            } else if (event === "error") {
+              setImportProgress(null);
+              toast({ title: "Import failed", description: payload.message || "Unknown error", variant: "destructive" });
+            }
+          } catch {
+            // ignore malformed events
+          }
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parseEvents(decoder.decode(value, { stream: true }));
+      }
+      // Flush any remaining buffer
+      if (buffer.trim()) parseEvents("\n\n");
     } catch (err) {
+      setImportProgress(null);
       toast({ title: "Import failed", description: String(err), variant: "destructive" });
     }
     setImporting(false);
@@ -1908,6 +1965,70 @@ export default function CMSPage() {
         contentId={revContentId}
         onRestored={fetchItems}
       />
+
+      {/* Import Progress Dialog — shown while import is in flight */}
+      <Dialog open={importProgress !== null} onOpenChange={() => {}}>
+        <DialogContent className="max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload size={16} className="text-[#1e3a5f]" /> Importing CSV…
+            </DialogTitle>
+          </DialogHeader>
+          {importProgress && (
+            <div className="space-y-4 py-1">
+              {/* Progress bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">
+                    {importProgress.current} of {importProgress.total} rows processed
+                  </span>
+                  <span className="font-semibold text-[#1e3a5f]">
+                    {importProgress.total > 0 ? Math.round((importProgress.current / importProgress.total) * 100) : 0}%
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300 bg-[#1e3a5f]"
+                    style={{ width: importProgress.total > 0 ? `${(importProgress.current / importProgress.total) * 100}%` : "0%" }}
+                  />
+                </div>
+              </div>
+              {/* Live counters */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-green-50 border border-green-200 rounded-lg p-2.5 text-center">
+                  <p className="text-lg font-bold text-green-700">{importProgress.created}</p>
+                  <p className="text-[11px] text-green-600">Created</p>
+                </div>
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-2.5 text-center">
+                  <p className="text-lg font-bold text-blue-700">{importProgress.updated}</p>
+                  <p className="text-[11px] text-blue-600">Updated</p>
+                </div>
+                <div className={`rounded-lg p-2.5 text-center border ${importProgress.errors.length > 0 ? "bg-red-50 border-red-200" : "bg-gray-50 border-gray-200"}`}>
+                  <p className={`text-lg font-bold ${importProgress.errors.length > 0 ? "text-red-700" : "text-gray-500"}`}>{importProgress.errors.length}</p>
+                  <p className={`text-[11px] ${importProgress.errors.length > 0 ? "text-red-600" : "text-gray-400"}`}>Errors</p>
+                </div>
+              </div>
+              {/* Live error list */}
+              {importProgress.errors.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Row Errors (so far)</p>
+                  <div className="border rounded-xl divide-y overflow-hidden max-h-36 overflow-y-auto">
+                    {importProgress.errors.map((err, i) => (
+                      <div key={i} className="flex items-start gap-2.5 px-3 py-2 bg-red-50/50">
+                        <AlertCircle size={13} className="text-red-500 shrink-0 mt-0.5" />
+                        <span className="text-xs">
+                          <span className="font-semibold text-red-700">Row {err.row}:</span>{" "}
+                          <span className="text-gray-700">{err.message}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Import Results Dialog */}
       <Dialog open={importResult !== null} onOpenChange={(v) => { if (!v) setImportResult(null); }}>

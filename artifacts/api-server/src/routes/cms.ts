@@ -403,21 +403,32 @@ router.get("/cms/content/export", requireAuth, requirePlatformOwner, async (req,
   }
 });
 
-// POST /cms/content/import — bulk create/update from CSV
+// POST /cms/content/import — bulk create/update from CSV (streams SSE progress)
 router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
+  const { csv } = req.body ?? {};
+  if (typeof csv !== "string" || !csv.trim()) {
+    res.status(400).json({ error: "csv string is required" });
+    return;
+  }
+
+  const allRows = parseCsv(csv.trim());
+  if (allRows.length < 2) {
+    res.status(400).json({ error: "CSV must have a header row and at least one data row" });
+    return;
+  }
+
+  // Switch to SSE so the client gets row-level progress in real time
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+
+  const send = (event: string, data: unknown) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
   try {
-    const { csv } = req.body ?? {};
-    if (typeof csv !== "string" || !csv.trim()) {
-      res.status(400).json({ error: "csv string is required" });
-      return;
-    }
-
-    const allRows = parseCsv(csv.trim());
-    if (allRows.length < 2) {
-      res.status(400).json({ error: "CSV must have a header row and at least one data row" });
-      return;
-    }
-
     const [headerRow, ...dataRows] = allRows;
     const colIndex: Record<string, number> = {};
     headerRow.forEach((h, i) => { colIndex[h.trim().toLowerCase()] = i; });
@@ -427,21 +438,29 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
       return idx !== undefined ? (row[idx] ?? "").trim() : "";
     };
 
+    const total = dataRows.length;
     const errors: { row: number; message: string }[] = [];
     let created = 0;
     let updated = 0;
+
+    send("start", { total });
 
     for (let i = 0; i < dataRows.length; i++) {
       const row = dataRows[i];
       const rowNum = i + 2; // 1-indexed, accounting for header
 
       const title = get(row, "title");
-      if (!title) { errors.push({ row: rowNum, message: "title is required" }); continue; }
+      if (!title) {
+        errors.push({ row: rowNum, message: "title is required" });
+        send("progress", { current: i + 1, total, created, updated, errors });
+        continue;
+      }
 
       const type = get(row, "type") || "post";
       const validTypes = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
       if (!validTypes.includes(type)) {
         errors.push({ row: rowNum, message: `invalid type "${type}" — must be one of ${validTypes.join(", ")}` });
+        send("progress", { current: i + 1, total, created, updated, errors });
         continue;
       }
 
@@ -449,6 +468,7 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
       const validStatuses = ["draft", "published", "archived", "scheduled"];
       if (!validStatuses.includes(status)) {
         errors.push({ row: rowNum, message: `invalid status "${status}" — must be one of ${validStatuses.join(", ")}` });
+        send("progress", { current: i + 1, total, created, updated, errors });
         continue;
       }
 
@@ -483,6 +503,7 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
               isFeatured, sortOrder, slug: slugify(title), updatedAt: new Date(),
             }).where(eq(cmsContentTable.id, existingId));
             updated++;
+            send("progress", { current: i + 1, total, created, updated, errors });
             continue;
           }
         }
@@ -495,16 +516,20 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
           publishedAt: status === "published" ? new Date() : null,
         });
         created++;
+        send("progress", { current: i + 1, total, created, updated, errors });
       } catch (rowErr) {
         console.error(`CMS import row ${rowNum}:`, rowErr);
         errors.push({ row: rowNum, message: "Database error — check that categoryId exists if provided" });
+        send("progress", { current: i + 1, total, created, updated, errors });
       }
     }
 
-    res.json({ created, updated, errors });
+    send("done", { created, updated, errors });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Import failed" });
+    send("error", { message: "Import failed unexpectedly" });
+  } finally {
+    res.end();
   }
 });
 
