@@ -1,0 +1,210 @@
+Build a PTM (Parent-Teacher Meeting) module for a multi-school SaaS school management system using Node.js (Express) for backend and a modern frontend (React or EJS if simpler).
+
+## Project Goal
+
+Create a complete PTM management system where admins, teachers, and parents can schedule, manage, and track parent-teacher meetings.
+
+---
+
+## Core Roles
+
+1. Super Admin (SaaS level)
+2. School Admin
+3. Teacher
+4. Parent
+
+---
+
+## Module Features
+
+### 1. PTM Dashboard
+
+* Total PTMs
+* Upcoming PTMs
+* Completed PTMs
+* Attendance summary
+* Teacher-wise PTM stats
+
+---
+
+### 2. PTM Event Management (Admin)
+
+Admin can:
+
+* Create PTM event
+* Select class, section, or individual students
+* Assign teachers
+* Set date, time, and venue
+* Define meeting type (physical / online)
+* Publish PTM
+
+---
+
+### 3. Appointment Scheduling
+
+Parents can:
+
+* View available time slots
+* Book appointment with teacher
+* Reschedule or cancel booking
+* Receive confirmation notifications
+
+Teachers can:
+
+* Set availability slots
+* Limit number of meetings per slot
+
+---
+
+### 4. Notifications System
+
+Send notifications via:
+
+* In-app alerts
+* Email (optional)
+* SMS placeholder integration
+  Include reminders before PTM (24h and 1h before)
+
+---
+
+### 5. Attendance Tracking
+
+Track:
+
+* Parent attendance (Present/Absent)
+* Teacher attendance
+* Optional QR check-in system
+
+---
+
+### 6. PTM Notes System
+
+Teachers can add:
+
+* Academic performance summary
+* Behavior notes
+* Attendance remarks
+* Improvement suggestions
+* Action plan for student and parent
+
+Parents can:
+
+* Add feedback after meeting
+
+---
+
+### 7. Online PTM Support (Optional Phase)
+
+* Add meeting link (Zoom/Google Meet)
+* Join button for parents and teachers
+
+---
+
+### 8. Reports
+
+Generate:
+
+* Student PTM history report
+* Class PTM summary report
+* Teacher performance report
+
+Export as PDF
+
+---
+
+## Database Design
+
+### ptm_events
+
+* id
+* school_id
+* title
+* class_id
+* section_id
+* date
+* start_time
+* end_time
+* venue
+* meeting_type
+* status
+
+### ptm_slots
+
+* id
+* ptm_id
+* teacher_id
+* time_slot
+* max_capacity
+
+### ptm_bookings
+
+* id
+* ptm_id
+* student_id
+* parent_id
+* teacher_id
+* slot_id
+* status
+
+### ptm_attendance
+
+* id
+* ptm_id
+* user_id
+* role (parent/teacher)
+* status
+
+### ptm_notes
+
+* id
+* ptm_id
+* student_id
+* teacher_notes
+* parent_feedback
+* action_plan
+
+---
+
+## API Endpoints
+
+* POST /api/ptm/create
+* GET /api/ptm/list
+* POST /api/ptm/book
+* GET /api/ptm/slots/:teacherId
+* POST /api/ptm/attendance
+* POST /api/ptm/notes
+* GET /api/ptm/report/:studentId
+
+---
+
+## UI Pages
+
+Admin Panel:
+
+* Create PTM
+* Manage PTM Events
+* View Reports
+
+Teacher Panel:
+
+* Set Availability
+* View Bookings
+* Add Notes
+
+Parent Panel:
+
+* Book PTM Slot
+* View Schedule
+* Submit Feedback
+
+---
+
+## Important Requirements
+
+* Multi-school SaaS ready (school_id based isolation)
+* Clean REST API structure
+* Role-based authentication
+* Simple and scalable design
+* Modular code structure (controllers, routes, models)
+
+Build this as a production-ready module that can be plugged into an existing school ERP system.

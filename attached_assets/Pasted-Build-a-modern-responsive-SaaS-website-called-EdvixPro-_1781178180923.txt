@@ -1,0 +1,125 @@
+Build a modern, responsive SaaS website called EdvixPro for a School ERP system.
+
+🎯 Goal
+
+Create a high-converting landing page that promotes EdvixPro as an AI-powered School Management System. The website should feel premium, fast, and trustworthy, similar to top SaaS products.
+
+🧱 Tech Stack
+Next.js (React)
+Tailwind CSS
+Fully responsive design (mobile, tablet, desktop)
+Clean component-based structure
+🎨 Design Style
+Modern SaaS UI
+White + blue primary theme
+Soft gradients
+Card-based layout
+Smooth hover animations
+Sticky navbar
+Subtle shadows and rounded corners
+Professional but engaging
+📄 Pages / Sections
+1. Hero Section
+Headline: “Run Your Entire School from One Smart Platform”
+Subheadline: AI-powered School ERP for Admissions, Attendance, Exams, Fees, HR, Payroll, PTM, and Communication
+Primary CTA: Get Started Free
+Secondary CTA: Watch Demo
+Right side: dashboard mockup placeholder
+2. Problem Section
+
+Show school pain points:
+
+Manual attendance
+Fee collection issues
+Paper-based exams
+Communication gaps
+Payroll errors
+
+Then show solution:
+
+“Meet EdvixPro – AI-Powered School ERP”
+3. Features Section
+
+Grid layout with icons:
+
+Student Management
+Admission System
+Attendance System
+Timetable Management
+Examination System
+Fee & Accounting System
+HR & Payroll System
+PTM Module
+Circulars & Communication
+AI Integration Module
+Affiliate Marketing Module
+Campus Settings
+4. AI Integration Section (Highlight)
+
+Title: “AI That Runs Your School Smarter”
+
+Include:
+
+AI Circular Generator
+AI Report Writing
+AI Student Performance Analysis
+AI Urdu ↔ English Translation
+AI Chat Assistant
+5. Portals Section
+
+Three cards:
+
+Parent Portal
+Teacher Portal
+Student Portal
+
+Each with key features.
+
+6. Dashboard Preview Section
+
+Show 3 cards:
+
+Admin Dashboard
+HR Dashboard
+Academic Dashboard
+7. How It Works
+
+Step flow:
+
+Sign up
+Setup school
+Add staff/students
+Go live
+8. Testimonials
+
+Add 2–3 sample reviews from school principals/admins.
+
+9. Pricing Section
+Starter
+Professional
+Enterprise
+
+Include “Get Started Free” CTA
+
+10. Final CTA Section
+
+Big section:
+
+“Ready to Digitize Your School?”
+Button: Get Started Free
+Secondary: Book Demo
+11. Footer
+About EdvixPro
+Features
+Contact
+Social links
+⚙️ Functional Requirements
+Smooth scrolling navigation
+Responsive navbar with mobile menu
+Reusable components
+Clean folder structure
+Dummy data (no backend required)
+Modern SaaS landing page UI
+🚀 Extra Notes
+
+Make it look like a real startup SaaS product ready for investors and schools. Focus heavily on UI/UX and conversion.

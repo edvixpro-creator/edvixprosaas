@@ -1,0 +1,56 @@
+# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# ── Compiled output ───────────────────────────────────────────────────────────
+dist
+tmp
+out-tsc
+*.tsbuildinfo
+.expo
+.expo-shared
+
+# ── Dependencies ──────────────────────────────────────────────────────────────
+node_modules
+
+# ── Environment & secrets (NEVER commit real .env files) ──────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log
+yarn-error.log
+testem.log
+/libpeerconnection.log
+
+# ── IDEs ─────────────────────────────────────────────────────────────────────
+/.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.cursor/
+
+# ── System files ──────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+/.sass-cache
+/connect.lock
+/coverage
+/typings
+
+# ── Replit internal (not needed outside Replit) ───────────────────────────────
+.cache/
+.local/
+.upm/
+
+# ── Misc ─────────────────────────────────────────────────────────────────────
+.cursor/rules/nx-rules.mdc
+.github/instructions/nx.instructions.md

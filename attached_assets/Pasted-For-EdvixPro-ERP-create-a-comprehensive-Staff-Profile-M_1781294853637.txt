@@ -1,0 +1,197 @@
+For **EdvixPro ERP**, create a comprehensive **Staff Profile Module** that acts as a complete employee record and payroll center.
+
+# Staff Profile
+
+## 1. Personal Information
+
+* Employee ID
+* Full Name
+* Father/Spouse Name
+* CNIC
+* Date of Birth
+* Gender
+* Marital Status
+* Mobile Number
+* Email Address
+* Current Address
+* Permanent Address
+* Profile Photo
+* Emergency Contact
+
+## 2. Employment Information
+
+* Joining Date
+* Employee Type (Teaching / Non-Teaching)
+* Designation
+* Department
+* Campus
+* Reporting Manager
+* Employment Status
+* Contract Start Date
+* Contract End Date
+* Probation Status
+* Resignation Date
+* Exit Date
+
+## 3. Salary Information
+
+* Basic Salary
+* Gross Salary
+* Payment Method
+* Bank Name
+* Account Number
+* Account Title
+* Payroll Group
+* Salary Effective Date
+
+### Salary Breakdown
+
+| Component           | Amount |
+| ------------------- | ------ |
+| Basic Salary        |        |
+| House Allowance     |        |
+| Medical Allowance   |        |
+| Transport Allowance |        |
+| Other Allowances    |        |
+| Gross Salary        |        |
+
+## 4. Salary Increment Management
+
+### Add Increment
+
+* Increment Date
+* Increment Type (Fixed Amount / Percentage)
+* Previous Salary
+* Increment Value
+* New Salary
+* Reason
+* Approved By
+* Remarks
+
+### Increment History
+
+| Date | Previous Salary | Increment | New Salary | Approved By |
+| ---- | --------------- | --------- | ---------- | ----------- |
+
+## 5. Allowances Management
+
+### Add Allowance
+
+* Allowance Name
+* Amount
+* Monthly / One Time
+* Effective Date
+* End Date
+* Status
+
+### Allowance History
+
+| Allowance | Amount | Start Date | End Date | Status |
+
+## 6. Deduction Management
+
+### Add Deduction
+
+* Deduction Name
+* Amount
+* Monthly / One Time
+* Effective Date
+* End Date
+* Reason
+
+### Deduction History
+
+| Deduction | Amount | Start Date | End Date | Status |
+
+## 7. Payment History
+
+Display all salary payments made to the employee.
+
+| Month | Gross Salary | Deductions | Net Salary | Payment Date | Status |
+| ----- | ------------ | ---------- | ---------- | ------------ | ------ |
+
+Features:
+
+* View Payslip
+* Download PDF
+* Print Payslip
+* Revert Payment
+* Salary Hold Indicator
+
+## 8. Salary Hold Management
+
+* Hold Type (Full / Partial)
+* Hold Amount
+* Hold Reason
+* Hold Date
+* Release Date
+* Approved By
+
+### Hold History
+
+| Hold Date | Amount | Type | Release Date | Status |
+
+## 9. Loan & Advance Management
+
+* Loan Amount
+* Advance Salary
+* Installment Amount
+* Remaining Balance
+* Recovery Schedule
+
+### Loan History
+
+| Date | Amount | Installment | Balance |
+
+## 10. Documents
+
+* CNIC Copy
+* Appointment Letter
+* Contract
+* Degree Certificates
+* Experience Certificates
+* Bank Details Proof
+* Other Documents
+
+## 11. Attendance Summary
+
+* Present Days
+* Absent Days
+* Late Arrivals
+* Leaves Taken
+* Attendance Percentage
+
+## 12. Leave Summary
+
+* Casual Leaves
+* Sick Leaves
+* Annual Leaves
+* Remaining Balance
+
+## Profile Dashboard Widgets
+
+* Current Salary
+* Last Salary Paid
+* Total Increments
+* Active Allowances
+* Active Deductions
+* Salary on Hold
+* Pending Loan Balance
+* Attendance %
+* Leave Balance
+* Years of Service
+
+## Quick Actions
+
+* Edit Profile
+* Generate Payslip
+* Add Increment
+* Add Allowance
+* Add Deduction
+* Hold Salary
+* Release Salary Hold
+* Record Payment
+* View Payroll History
+* Print Employee Profile
+
+This structure keeps every salary-related activity, increment, allowance, deduction, loan, and payment record available from a single employee profile page.

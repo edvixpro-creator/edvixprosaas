@@ -1,0 +1,127 @@
+Adding an AI Assistant widget at the bottom-right of your EdvixPro dashboard is an excellent idea. It can help admins, teachers, parents, and students perform tasks using natural language.
+
+### AI Assistant Features
+
+#### General Features
+
+* Floating chat button (bottom-right corner)
+* Minimize / maximize chat window
+* Voice input support
+* Urdu & English language support
+* Chat history
+* Dark/Light mode support
+
+#### School ERP Actions
+
+**Student Management**
+
+* Search student by name, roll number, or admission number
+* View student profile
+* Check attendance
+* View fee status
+
+**Fee Management**
+
+* Generate fee challan
+* Check outstanding dues
+* View fee collection reports
+* Search family-wise fee records
+
+**Attendance**
+
+* Today's attendance summary
+* Absent students list
+* Class-wise attendance report
+
+**Examination**
+
+* View exam schedules
+* Generate date sheets
+* Check student results
+* Result analysis
+
+**HR & Payroll**
+
+* Employee attendance
+* Salary details
+* Leave balance
+* Staff records
+
+**Communication**
+
+* Draft notices and circulars
+* Translate English ↔ Urdu
+* Generate SMS and WhatsApp messages
+
+**Reports**
+
+* Student strength reports
+* Fee reports
+* Exam reports
+* HR reports
+
+---
+
+### Example Commands
+
+**Admin**
+
+* "Show today's fee collection."
+* "Generate Class 5 attendance report."
+* "How many students have unpaid fees?"
+* "Create a fee challan for Ahmad Ali."
+
+**Teacher**
+
+* "Show absent students of Grade 6."
+* "Generate a PTM invitation message."
+* "Create a weekly lesson plan."
+
+**Parent**
+
+* "Show my child's attendance."
+* "Download fee challan."
+* "When is the next exam?"
+
+---
+
+### UI Layout
+
+```
+╭─────────────────────╮
+│ 🤖 Edvix AI         │
+├─────────────────────┤
+│ Hello! How can I    │
+│ help you today?     │
+│                     │
+│ [Type a message...] │
+├─────────────────────┤
+│ 🎤  📎  ➤           │
+╰─────────────────────╯
+```
+
+### Smart Quick Actions
+
+Place buttons above the chat input:
+
+* 📊 Dashboard Summary
+* 👨‍🎓 Student Search
+* 💰 Fee Collection
+* 📄 Generate Challan
+* 📅 Attendance
+* 📝 Create Circular
+* 📈 Reports
+* ⚙️ Settings
+
+### AI Branding Ideas
+
+* **Edvix AI**
+* **Edvix Assistant**
+* **Edvix Copilot**
+* **Edvix Genius**
+* **Edvix SmartDesk**
+* **EdvixBot**
+
+### Replit AI Prompt
+
+> Create a floating AI Assistant widget for EdvixPro School ERP. The assistant should appear as a circular button fixed at the bottom-right corner of the dashboard. When clicked, open a modern chat panel with Urdu and English support. Include chat history, minimize/maximize functionality, voice input, quick action buttons, typing indicator, and role-based suggestions for Admin, Teacher, Parent, and Student. Integrate with OpenAI API and allow the assistant to fetch ERP data such as students, attendance, fee records, payroll, examinations, reports, and circulars through secure backend APIs. Design should match a professional SaaS ERP dashboard with responsive mobile and desktop layouts.

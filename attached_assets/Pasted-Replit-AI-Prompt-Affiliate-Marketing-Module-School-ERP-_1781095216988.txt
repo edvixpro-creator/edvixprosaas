@@ -1,0 +1,166 @@
+Replit AI Prompt: Affiliate Marketing Module (School ERP)
+
+Build a complete Affiliate Marketing Module for a School ERP system (multi-school SaaS ready). The system should be built using Node.js (Express) backend + MongoDB database + simple responsive frontend (HTML/CSS/JS or React if needed).
+
+Core Goal
+
+Create an affiliate system where users can refer students or subscriptions using unique referral links and earn commissions on successful conversions (admissions, fee payments, or subscriptions).
+
+1. Affiliate System Features
+Affiliate Registration
+Name
+Email / Phone
+CNIC (optional)
+Auto-generated unique referral code (e.g. ALI12345)
+Referral link generation:
+https://domain.com/register?ref=CODE
+Payment method details (JazzCash, Easypaisa, Bank)
+Status: Pending / Approved / Rejected
+Admin approval required before activation
+Affiliate Dashboard
+
+Show:
+
+Total affiliates
+Active affiliates
+Total referrals
+Total conversions (admissions/sales)
+Total earnings
+Pending payouts
+Paid earnings
+Conversion rate
+Top affiliates list
+Referral Tracking System
+
+Track:
+
+Referral clicks
+Signup source (ref code)
+Student admission linked to affiliate
+Fee payment linked to affiliate
+Prevent duplicate/self referrals
+Commission System
+
+Support:
+
+Fixed commission per admission (e.g. 500 PKR)
+Percentage commission (e.g. 10%)
+Commission rules:
+On admission
+On fee payment
+On subscription purchase
+
+Commission statuses:
+
+Pending
+Approved
+Paid
+Payout System
+Minimum payout threshold (e.g. 2000 PKR)
+Affiliate payout request system
+Admin approval for payouts
+Payment methods:
+Bank transfer
+Easypaisa
+JazzCash
+
+Payout statuses:
+
+Requested
+Processing
+Paid
+Rejected
+Affiliate Levels (Gamification)
+
+Automatically assign levels:
+
+Bronze
+Silver
+Gold
+Platinum
+
+Based on:
+
+Number of referrals
+Total revenue generated
+Marketing Tools
+Generate referral links
+Copy/share buttons
+WhatsApp share integration
+Social media share templates
+Banner download section for affiliates
+Admin Panel Features
+Approve/reject affiliates
+Set commission rules globally
+View all referrals
+View payout requests
+Manual commission adjustment
+Fraud detection (duplicate IP, self referral prevention)
+Analytics dashboard
+Reports
+Affiliate performance report
+Monthly earnings report
+Conversion report
+Top affiliates ranking
+Campus-wise affiliate performance
+2. Database Models (MongoDB)
+
+Create models for:
+
+User (Affiliate)
+Referral
+Commission
+Payout
+Admission/Student linkage
+Click tracking (optional)
+3. API Endpoints
+
+Create REST APIs:
+
+Affiliate
+POST /affiliate/register
+GET /affiliate/dashboard
+GET /affiliate/list
+PUT /affiliate/approve/:id
+Referral
+GET /referrals
+POST /track-click
+POST /track-signup
+Commission
+POST /commission/calculate
+GET /commission/list
+Payout
+POST /payout/request
+GET /payout/list
+PUT /payout/approve/:id
+4. UI Pages
+
+Create simple responsive pages:
+
+Affiliate Registration Page
+Affiliate Dashboard
+Admin Affiliate Panel
+Referral Tracking Page
+Payout Request Page
+5. Integration Requirement
+
+Integrate with:
+
+Student Admission Module (track referral source)
+Fee Module (commission on payments)
+User Authentication System
+6. Important Logic Rules
+Referral must be stored at first signup
+Commission is triggered only after confirmed admission/payment
+Prevent fake referrals and duplicate accounts
+All earnings must have audit logs
+Output Requirement
+
+Generate a fully working project structure with:
+
+Backend (Node.js + Express)
+MongoDB models
+API routes
+Basic frontend UI
+Clean folder structure
+Ready to run in Replit

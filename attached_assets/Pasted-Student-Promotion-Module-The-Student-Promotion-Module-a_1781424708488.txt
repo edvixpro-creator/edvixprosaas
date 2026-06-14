@@ -1,0 +1,110 @@
+Student Promotion Module
+
+The Student Promotion Module allows schools to promote students from one class/session to another in bulk while maintaining complete academic history.
+
+Features
+Promotion Dashboard
+Total Eligible Students
+Promoted Students
+Pending Promotions
+Failed Students
+Transfer Students
+Promotion Summary
+Promotion Process
+Step 1: Select Academic Session
+From Session
+To Session
+Step 2: Select Class & Section
+Current Class
+Current Section
+Step 3: Student Selection
+Select All Students
+Individual Selection
+Filter by Result Status
+Step 4: Promote To
+New Class
+New Section
+New Roll Number (Optional)
+Promotion Status
+Promoted
+Failed
+Conditional Promotion
+Repeater
+Transfer Out
+Left School
+Promotion Criteria
+Automatic Promotion
+
+Based on:
+
+Overall Percentage
+Grade
+Result Status
+Attendance Percentage
+Manual Promotion
+
+Admin can override and promote any student.
+
+Student Data Transfer
+
+Transfer automatically:
+
+Student Profile
+Parent Information
+Medical Information
+Documents
+Transport Details
+Hostel Details
+House Information
+
+Do Not Transfer:
+
+Attendance Records
+Exam Results
+Fee Transactions
+Previous Class Records
+
+Maintain complete history for reports.
+
+Promotion Slip
+
+Generate:
+
+Student Name
+Father Name
+Admission Number
+Previous Class
+New Class
+Previous Section
+New Section
+Session
+Promotion Date
+Principal Signature
+Bulk Promotion
+Actions
+Promote Entire Class
+Promote Selected Students
+Section-wise Promotion
+Multi-Class Promotion
+Promotion Reports
+Promotion Summary Report
+Class-wise Promotion Report
+Failed Students Report
+Repeater Students Report
+Transfer Students Report
+Session Promotion Report
+AI Features
+AI Promotion Analysis
+Identify weak students
+Recommend conditional promotions
+Compare class performance
+Predict academic risk students
+Promotion Settings
+Auto Generate Roll Numbers
+Preserve Existing Roll Numbers
+Auto Create New Class Enrollment
+Promotion Approval Workflow
+Lock Previous Academic Session
+Replit AI Prompt
+
+Create a Student Promotion Module for EdvixPro School ERP. Allow admins to promote students individually or in bulk from one academic session/class to another. Support promoted, failed, conditional promotion, repeater, transfer out, and left school statuses. Automatically transfer student profile, parent information, and documents while preserving previous academic history. Include promotion slips, promotion reports, bulk actions, roll number generation, approval workflow, AI-based promotion analysis, and a modern responsive interface integrated with Student Management, Examination, Attendance, and Fee modules.

@@ -1,0 +1,169 @@
+1. Student PTM Report
+
+Generate a detailed report for each student:
+
+Include:
+
+Student info (name, class, section, roll number)
+PTM history list
+Teacher remarks per PTM
+Parent feedback history
+Action plans assigned and their status
+
+Display:
+
+PTM date
+Teacher name
+Attendance status (parent/teacher)
+Summary notes
+Action plan status
+
+Support:
+
+View on screen
+Download as PDF
+2. Class PTM Report
+
+Generate a class-level summary:
+
+Include:
+
+Total students in class
+Total PTMs conducted
+Parent attendance rate (%)
+Teacher attendance rate (%)
+Engagement statistics
+
+Breakdown:
+
+Student-wise attendance
+Parents who never attended PTM
+Most active parents
+Least active parents
+3. Teacher PTM Report
+
+Track teacher performance in PTMs:
+
+Include:
+
+Total PTMs conducted
+Number of parents attended
+Average meeting count
+Notes submitted
+Action plans created
+
+Insights:
+
+Most active teachers
+Teachers with low engagement
+Pending PTM notes
+4. School PTM Summary Report
+
+Admin-level overview:
+
+Include:
+
+Monthly PTM count
+Overall attendance rate
+Class-wise comparison
+Teacher participation ranking
+Parent engagement rate
+
+Charts:
+
+Monthly PTM trend
+Attendance pie chart
+Class comparison bar chart
+5. Action Plan Report
+
+Track post-PTM improvement tasks:
+
+Include:
+
+Student name
+Action description
+Assigned by (teacher/parent)
+Deadline
+Status (Pending / In Progress / Completed)
+
+Filters:
+
+Class-wise
+Teacher-wise
+Pending only
+6. Parent Engagement Report
+
+Measure parent involvement:
+
+Include:
+
+Total PTMs booked
+Attendance ratio
+Missed PTMs
+Feedback submissions
+⚙️ Backend Requirements (Node.js + Express)
+API Endpoints:
+GET /api/ptm/report/student/:id
+GET /api/ptm/report/class/:classId
+GET /api/ptm/report/teacher/:teacherId
+GET /api/ptm/report/school/:schoolId
+GET /api/ptm/report/actions
+GET /api/ptm/report/parent-engagement
+🗄️ Database Structure
+ptm_reports
+id
+school_id
+type (student, class, teacher, school)
+reference_id
+generated_at
+data_json (cached report data)
+ptm_notes (if not existing)
+id
+ptm_id
+student_id
+teacher_notes
+parent_feedback
+action_plan
+ptm_bookings (if not existing)
+id
+ptm_id
+student_id
+parent_id
+teacher_id
+status
+🖥️ Frontend Pages
+
+Admin Panel:
+
+PTM Dashboard
+Class Reports
+Teacher Reports
+School Summary
+Action Plan Tracker
+
+Teacher Panel:
+
+My PTM Reports
+Student-wise remarks
+Action plan updates
+
+Parent Panel:
+
+My Child PTM Report
+Feedback submission
+Action plan tracking
+📦 Required Features
+Multi-school SaaS support (school_id isolation)
+Role-based access control
+Clean REST API architecture
+Modular folder structure (controllers, routes, services)
+PDF export for all reports
+Optional chart visualization (Chart.js)
+🚀 Advanced Features (if possible)
+Auto-generate monthly PTM reports
+Smart insights (e.g., low parent engagement alerts)
+Trend analysis of student performance
+Notification system for missing PTMs
+🧱 Goal
+
+Make this a production-ready PTM reporting module that can plug directly into an existing school ERP system with minimal changes.

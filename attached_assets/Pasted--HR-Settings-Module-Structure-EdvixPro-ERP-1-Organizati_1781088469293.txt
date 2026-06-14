@@ -1,0 +1,129 @@
+# HR Settings Module Structure (EdvixPro ERP)
+
+## 1. Organization Settings
+
+* Company / School Information
+* Branch / Campus Management
+* HR Policy Settings
+* Working Days Configuration
+* Office Timings
+
+## 2. Employee Designations
+
+* Create Designations
+* Department-wise Designations
+* Hierarchy Levels
+* Reporting Structure
+
+## 3. Departments Management
+
+* Add/Edit Departments
+* Department Heads Assignment
+* Department Codes
+
+## 4. Employee Types
+
+* Permanent Staff
+* Contract Staff
+* Visiting Staff
+* Part-Time Staff
+* Interns
+
+## 5. Leave Settings
+
+* Casual Leave
+* Sick Leave
+* Annual Leave
+* Maternity/Paternity Leave
+* Leave Quota Rules
+* Leave Approval Workflow
+
+## 6. Attendance Settings
+
+* Attendance Methods
+* Late Arrival Rules
+* Early Departure Rules
+* Half Day Rules
+* Overtime Settings
+* Biometric Integration
+
+## 7. Payroll Settings
+
+* Salary Components
+* Allowances Setup
+* Deductions Setup
+* Tax Settings
+* Overtime Rates
+* Salary Hold Rules
+* Full Salary Hold
+* Partial Salary Hold
+* Salary Release Settings
+
+## 8. Recruitment Settings
+
+* Vacancy Categories
+* Interview Stages
+* Applicant Statuses
+* Hiring Workflow
+
+## 9. Performance Settings
+
+* KPI Configuration
+* Appraisal Templates
+* Performance Rating Scales
+
+## 10. Document Settings
+
+* Required Employee Documents
+* Document Expiry Alerts
+* Verification Status
+
+## 11. Notification Settings
+
+* Email Notifications
+* SMS Notifications
+* WhatsApp Notifications
+* HR Alerts & Reminders
+
+## 12. User Roles & Permissions
+
+* HR Manager Permissions
+* Principal Permissions
+* Accounts Permissions
+* Employee Self-Service Permissions
+
+## 13. Employee ID Settings
+
+* Auto Employee Code Generation
+* Employee Card Templates
+* Barcode / QR Code Settings
+
+## 14. Separation & Exit Settings
+
+* Resignation Workflow
+* Clearance Process
+* Final Settlement Rules
+* Experience Certificate Templates
+
+## 15. AI HR Assistant Settings
+
+* AI Recruitment Screening
+* AI Job Description Generator
+* AI Performance Review Generator
+* AI HR Policy Generator
+* Urdu & English Support
+
+### HR Dashboard Widgets
+
+* Total Employees
+* New Joinings
+* Employees on Leave
+* Attendance Summary
+* Upcoming Birthdays
+* Contract Expiry Alerts
+* Salary Hold Summary
+* Pending Approvals
+* Recruitment Status
+* Staff Turnover Rate
+* Department-wise Employee Count
+* HR Announcements

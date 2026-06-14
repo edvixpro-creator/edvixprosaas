@@ -1,0 +1,173 @@
+### Replit AI Prompt: Affiliate Portal with 10% Lifetime Recurring Commission
+
+Build a complete **Affiliate Portal Module** for EdvixPro School ERP SaaS. The portal should allow affiliates to refer schools and earn **10% recurring commission every month** on the subscription amount of each referred school for as long as the school remains an active paying customer.
+
+### Core Features
+
+#### Affiliate Registration & Approval
+
+* Affiliate signup form
+* Admin approval workflow
+* Affiliate profile management
+* KYC details (CNIC, Bank Account, IBAN, Mobile Number)
+
+#### Affiliate Dashboard
+
+Display:
+
+* Total Referred Schools
+* Active Schools
+* Monthly Earnings
+* Pending Commission
+* Paid Commission
+* Lifetime Earnings
+* Conversion Rate
+* Referral Link Clicks
+* Expected Next Payout
+
+#### Referral System
+
+* Unique referral code for each affiliate
+* Unique referral URL
+* QR Code generation
+* WhatsApp sharing
+* Email sharing
+* Social media sharing
+
+#### School Lead Management
+
+* Add new school lead
+* Track lead status
+
+Lead Status:
+
+* New
+* Contacted
+* Demo Scheduled
+* Demo Completed
+* Negotiation
+* Converted
+* Lost
+
+#### School Tracking
+
+For each referred school show:
+
+* School Name
+* Contact Person
+* Subscription Plan
+* Monthly Fee
+* Subscription Status
+* Join Date
+* Last Payment Date
+* Total Revenue Generated
+* Commission Earned
+
+### Recurring Commission Engine
+
+Commission Model:
+
+* Affiliate receives **10% of every monthly subscription payment**
+* Commission is generated automatically when a school payment is received
+* Commission continues for the lifetime of the customer
+* Commission stops if subscription becomes inactive or unpaid
+* Commission resumes automatically when payment is renewed
+
+Example:
+
+* School Subscription: Rs. 10,000/month
+* Affiliate Commission: Rs. 1,000/month
+
+### Earnings & Wallet
+
+#### Wallet Dashboard
+
+* Current Balance
+* Pending Earnings
+* Approved Earnings
+* Total Withdrawn
+* Lifetime Earnings
+
+#### Withdraw Requests
+
+* Minimum withdrawal amount setting
+* Request withdrawal
+* Admin approval
+* Payment history
+* Withdrawal status tracking
+
+### Commission Reports
+
+* Daily Earnings Report
+* Monthly Earnings Report
+* Affiliate Performance Report
+* School-wise Commission Report
+* Payment History Report
+* Top Affiliates Report
+
+### Marketing Resources
+
+Provide downloadable:
+
+* Company Profile
+* Product Brochure
+* Pricing Sheet
+* Demo Videos
+* Sales Presentation
+* Social Media Marketing Kit
+
+### AI Sales Assistant
+
+Use AI to:
+
+* Generate WhatsApp marketing messages
+* Generate sales emails
+* Create school proposals
+* Create follow-up messages
+* Suggest sales strategies
+* Generate social media posts
+
+### Admin Panel
+
+#### Affiliate Management
+
+* View Affiliates
+* Approve/Suspend Affiliates
+* View Earnings
+* Manage Commissions
+* Manage Withdrawals
+
+#### Commission Settings
+
+* Commission Percentage (Default 10%)
+* Lifetime Recurring Commission Toggle
+* Minimum Withdrawal Amount
+* Payment Schedule
+* Auto Approval Rules
+
+### Affiliate Portal Menu
+
+```text
+Dashboard
+My Referral Link
+Leads
+Schools
+Commissions
+Wallet
+Withdraw Requests
+Marketing Resources
+Reports
+Profile Settings
+Support
+```
+
+### UI Requirements
+
+* Modern SaaS design
+* Responsive layout
+* Professional analytics dashboards
+* Charts for earnings and referrals
+* Dark/Light mode support
+* Mobile-friendly interface
+* Built with Node.js, Express, PostgreSQL, React, Tailwind CSS
+* Multi-tenant compatible with EdvixPro School ERP SaaS platform.

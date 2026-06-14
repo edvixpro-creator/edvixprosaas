@@ -1,0 +1,193 @@
+# Front Desk Module
+
+The **Front Desk Module** helps schools manage visitors, admission inquiries, and complaints from a single dashboard.
+
+## 1. Visitors Management
+
+### Features
+
+* Visitor Entry Register
+* Visitor Pass Generation
+* Check-In / Check-Out Tracking
+* Purpose of Visit
+* Meeting With (Staff Member)
+* Visitor Photo Capture
+* CNIC / ID Number Record
+* Vehicle Number Record
+* Visitor History
+* Visitor Reports
+
+### Visitor Form Fields
+
+* Visitor Name
+* Father Name
+* CNIC
+* Mobile Number
+* Email
+* Address
+* Visit Date & Time
+* Purpose of Visit
+* Person to Meet
+* Visitor Photo
+* Vehicle Number
+* Check-In Time
+* Check-Out Time
+* Remarks
+
+### Reports
+
+* Daily Visitors Report
+* Monthly Visitors Report
+* Staff-wise Visitor Report
+* Visitor Log Book
+
+---
+
+## 2. Admission Inquiry
+
+### Features
+
+* New Inquiry Registration
+* Inquiry Tracking
+* Follow-Up Management
+* Admission Conversion Tracking
+* Auto Reminder for Follow-Ups
+* Inquiry Source Tracking
+* Status Management
+* Inquiry Reports
+
+### Inquiry Status
+
+* New
+* Follow-Up Pending
+* Interested
+* Admission Confirmed
+* Not Interested
+* Closed
+
+### Inquiry Form Fields
+
+* Student Name
+* Father Name
+* Mobile Number
+* WhatsApp Number
+* Email
+* Address
+* Interested Class
+* Previous School
+* Inquiry Date
+* Inquiry Source
+* Follow-Up Date
+* Counselor Assigned
+* Status
+* Remarks
+
+### Reports
+
+* Daily Inquiries
+* Admission Conversion Report
+* Source-wise Inquiry Report
+* Follow-Up Pending Report
+
+---
+
+## 3. Complaints Management
+
+### Features
+
+* Complaint Registration
+* Complaint Categories
+* Priority Levels
+* Complaint Assignment
+* Resolution Tracking
+* Status Updates
+* Complaint History
+* Complaint Reports
+
+### Complaint Categories
+
+* Academic
+* Teacher Related
+* Fee Related
+* Transport
+* IT Support
+* Discipline
+* Administration
+* Other
+
+### Priority Levels
+
+* Low
+* Medium
+* High
+* Urgent
+
+### Complaint Status
+
+* Open
+* In Progress
+* Pending
+* Resolved
+* Closed
+
+### Complaint Form Fields
+
+* Complaint Number
+* Complainant Name
+* Parent / Student / Staff
+* Mobile Number
+* Complaint Category
+* Priority
+* Complaint Details
+* Assigned To
+* Complaint Date
+* Resolution Date
+* Status
+* Remarks
+
+### Reports
+
+* Open Complaints Report
+* Resolved Complaints Report
+* Category-wise Complaints
+* Staff Performance Report
+* Monthly Complaint Summary
+
+---
+
+# Front Desk Dashboard Widgets
+
+* Total Visitors Today
+* Active Visitors
+* Total Admission Inquiries
+* Pending Follow-Ups
+* Admissions Converted
+* Total Complaints
+* Open Complaints
+* Resolved Complaints
+* Today's Activities
+* Recent Entries
+
+---
+
+# AI Integration Ideas
+
+### AI Admission Assistant
+
+* Suggest follow-up messages in Urdu & English
+* Predict admission conversion chances
+* Generate admission WhatsApp messages
+
+### AI Complaint Assistant
+
+* Auto-categorize complaints
+* Generate response drafts
+* Suggest resolution actions
+
+### AI Visitor Insights
+
+* Visitor trend analysis
+* Peak visiting hours report
+* Visitor frequency tracking
+
+This structure fits well within EdvixPro and provides a complete Front Desk Management System for schools.

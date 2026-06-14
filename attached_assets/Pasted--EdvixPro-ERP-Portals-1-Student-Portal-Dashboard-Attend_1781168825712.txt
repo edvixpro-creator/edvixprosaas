@@ -1,0 +1,128 @@
+# EdvixPro ERP Portals
+
+## 1. Student Portal
+
+### Dashboard
+
+* Attendance Summary
+* Academic Performance
+* Upcoming Exams
+* Homework & Assignments
+* Fee Status
+* Timetable
+* School Announcements
+* AI Study Assistant
+
+### Features
+
+* View Profile
+* Daily Attendance
+* Class Timetable
+* Homework & Assignments
+* Exam Results
+* Date Sheets
+* Download Report Cards
+* Learning Resources
+* PTM Notifications
+* Fee Challans
+* Circulars & Notices
+* Online Quiz/Test
+* AI Learning Assistant
+
+### AI Features
+
+* Homework Help
+* Exam Preparation
+* Quiz Generation
+* Study Recommendations
+* Urdu & English Learning Support
+
+---
+
+## 2. Parent Portal
+
+### Dashboard
+
+* Children Overview
+* Attendance Status
+* Academic Progress
+* Fee Summary
+* Upcoming PTMs
+* School Notifications
+* AI Parent Assistant
+
+### Features
+
+* Manage Multiple Children
+* Attendance Monitoring
+* Result & Progress Reports
+* Fee Challans & Payment History
+* PTM Scheduling
+* Teacher Communication
+* Circulars & Announcements
+* Homework Tracking
+* Timetable View
+* Transport Tracking
+* Complaint & Feedback System
+
+### AI Features
+
+* Student Performance Analysis
+* Parent Guidance Suggestions
+* PTM Preparation Summary
+* Attendance Alerts
+* Academic Risk Alerts
+
+---
+
+## 3. Teacher Portal
+
+### Dashboard
+
+* Today's Classes
+* Attendance Pending
+* Assignments Pending
+* Upcoming Exams
+* PTM Schedule
+* AI Teaching Assistant
+
+### Features
+
+* Mark Attendance
+* Manage Timetable
+* Lesson Planning
+* Curriculum Tracking
+* Homework & Assignments
+* Examination Management
+* Result Entry
+* Student Performance Reports
+* PTM Management
+* Circular Management
+* Resource Sharing
+* Leave Applications
+
+### AI Features
+
+* Lesson Plan Generator
+* Worksheet Generator
+* Quiz & MCQ Generator
+* Student Performance Insights
+* AI Remark Writer
+* Urdu & English Content Generation
+
+---
+
+# Common Features for All Portals
+
+* Mobile Responsive Design
+* Urdu & English Language Support
+* Notifications Center
+* Profile Management
+* Password Change
+* Document Downloads
+* Dark/Light Mode
+* Secure Login & OTP Verification
+
+# Replit AI Prompt
+
+Build three separate portals for EdvixPro School ERP: Student Portal, Parent Portal, and Teacher Portal. Each portal should have its own dashboard, navigation, role-based access control, notifications, profile management, and AI assistant. Integrate with Attendance, Examination, Curriculum, Homework, PTM, Fee Management, Timetable, Circulars, and Communication modules. Support Urdu and English languages, mobile-responsive design, secure authentication, and modern UI/UX. Parents should manage multiple children, teachers should handle attendance and assessments, and students should access learning resources, assignments, results, and AI-powered study assistance.

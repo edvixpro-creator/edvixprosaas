@@ -1,0 +1,11 @@
+{
+  "name": "@workspace/api-spec",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "codegen": "orval --config ./orval.config.ts && sed -i \"/export \\* from '.\\/listStaffAttendanceParams'/d\" ../api-zod/src/generated/types/index.ts && sed -i \"/export \\* from '.\\/createCircularAuditLogBody'/d\" ../api-zod/src/generated/types/index.ts && sed -i \"/export \\* from '.\\/generateCircularBody'/d\" ../api-zod/src/generated/types/index.ts && sed -i \"/export \\* from '.\\/generateCircularResponse'/d\" ../api-zod/src/generated/types/index.ts && pnpm -w run typecheck:libs"
+  },
+  "devDependencies": {
+    "orval": "^8.9.1"
+  }
+}

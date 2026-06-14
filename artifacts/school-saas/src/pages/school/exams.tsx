@@ -1,0 +1,1505 @@
+import { useState, useMemo, useRef } from "react";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+import {
+  useListExams, getListExamsQueryKey,
+  useCreateExam, useUpdateExam, useDeleteExam,
+  useGetExamAnalytics, getGetExamAnalyticsQueryKey,
+  useGetExamClassResults, getGetExamClassResultsQueryKey,
+  useGetGradeConfig, getGetGradeConfigQueryKey,
+  useSaveGradeConfig,
+  useGetGradeRoster, getGetGradeRosterQueryKey,
+  useSaveGrades,
+  useGenerateExamAiRemarks,
+  useGetReportCard, getGetReportCardQueryKey,
+  useListStudents, getListStudentsQueryKey,
+  useListClasses, getListClassesQueryKey,
+  useListSections, getListSectionsQueryKey,
+  useListSubjects, getListSubjectsQueryKey,
+  useListTerms, getListTermsQueryKey,
+  useCreateTerm,
+  type Exam,
+} from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
+import { RemarkBadge } from "@/components/remark-badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
+import {
+  LayoutDashboard, ClipboardList, BookOpen, FileText, BarChart2, Award, Settings2,
+  Plus, Edit2, Pencil, Trash2, Printer, Sparkles, RefreshCw, Users,
+  GraduationCap, Calendar, CheckCircle, XCircle, AlertCircle,
+} from "lucide-react";
+
+const TEST_TYPES = [
+  { value: "weekly_test", label: "Weekly Test" },
+  { value: "monthly_test", label: "Monthly Test" },
+  { value: "unit_test", label: "Unit Test" },
+  { value: "subject_test", label: "Subject Test" },
+];
+const TERM_EXAM_TYPES = [
+  { value: "mid_term", label: "Mid-Term" },
+  { value: "final_term", label: "Final Term" },
+  { value: "annual", label: "Annual Exam" },
+  { value: "mock", label: "Mock Exam" },
+];
+const STATUSES = [
+  { value: "draft", label: "Draft" },
+  { value: "scheduled", label: "Scheduled" },
+  { value: "ongoing", label: "Ongoing" },
+  { value: "completed", label: "Completed" },
+  { value: "result_declared", label: "Result Declared" },
+];
+const STATUS_BADGE: Record<string, string> = {
+  draft: "bg-gray-100 text-gray-600",
+  scheduled: "bg-blue-100 text-blue-700",
+  ongoing: "bg-yellow-100 text-yellow-700",
+  completed: "bg-green-100 text-green-700",
+  result_declared: "bg-purple-100 text-purple-700",
+};
+const DEFAULT_GRADE_CONFIG = [
+  { label: "A+", minPercent: 90, maxPercent: 100, gpa: 4.0, colorHex: "#22c55e" },
+  { label: "A", minPercent: 80, maxPercent: 89.99, gpa: 4.0, colorHex: "#86efac" },
+  { label: "B+", minPercent: 75, maxPercent: 79.99, gpa: 3.3, colorHex: "#93c5fd" },
+  { label: "B", minPercent: 70, maxPercent: 74.99, gpa: 3.0, colorHex: "#bfdbfe" },
+  { label: "C", minPercent: 60, maxPercent: 69.99, gpa: 2.0, colorHex: "#fde68a" },
+  { label: "D", minPercent: 45, maxPercent: 59.99, gpa: 1.0, colorHex: "#fdba74" },
+  { label: "F", minPercent: 0, maxPercent: 44.99, gpa: 0, colorHex: "#fca5a5" },
+];
+
+function fmt(d: unknown) {
+  if (!d) return "—";
+  return new Date(d as string).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+// ─── Exam Form Dialog ─────────────────────────────────────────────────────────
+
+interface ExamFormProps {
+  open: boolean;
+  onClose: () => void;
+  category: "test" | "term_exam";
+  exam?: Exam | null;
+}
+
+function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const types = category === "test" ? TEST_TYPES : TERM_EXAM_TYPES;
+
+  const [name, setName] = useState(exam?.name ?? "");
+  const [examType, setExamType] = useState(exam?.examType ?? "");
+  const [classId, setClassId] = useState(exam?.classId ?? "");
+  const [subjectId, setSubjectId] = useState(exam?.subjectId ?? "");
+  const [termId, setTermId] = useState(exam?.termId ?? "");
+  const [maxMarks, setMaxMarks] = useState(String(exam?.maxMarks ?? 100));
+  const [passingMarks, setPassingMarks] = useState(String(exam?.passingMarks ?? ""));
+  const [date, setDate] = useState(exam?.date ? new Date(exam.date).toISOString().slice(0, 10) : "");
+  const [status, setStatus] = useState(exam?.status ?? "draft");
+  const [venue, setVenue] = useState(exam?.venue ?? "");
+  const [duration, setDuration] = useState(String(exam?.duration ?? ""));
+  const [description, setDescription] = useState(exam?.description ?? "");
+
+  const { data: classes } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
+  const { data: subjects } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
+  const { data: terms } = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
+
+  const createExam = useCreateExam({
+    mutation: {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
+        onClose();
+        toast({ title: "Exam created" });
+      },
+    },
+  });
+  const updateExam = useUpdateExam({
+    mutation: {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
+        onClose();
+        toast({ title: "Exam updated" });
+      },
+    },
+  });
+
+  const resetForm = () => {
+    setName(exam?.name ?? "");
+    setExamType(exam?.examType ?? "");
+    setClassId(exam?.classId ?? "");
+    setSubjectId(exam?.subjectId ?? "");
+    setTermId(exam?.termId ?? "");
+    setMaxMarks(String(exam?.maxMarks ?? 100));
+    setPassingMarks(String(exam?.passingMarks ?? ""));
+    setDate(exam?.date ? new Date(exam.date).toISOString().slice(0, 10) : "");
+    setStatus(exam?.status ?? "draft");
+    setVenue(exam?.venue ?? "");
+    setDuration(String(exam?.duration ?? ""));
+    setDescription(exam?.description ?? "");
+  };
+
+  const handleSubmit = () => {
+    if (!name.trim()) { toast({ title: "Name is required", variant: "destructive" }); return; }
+    const body = {
+      name: name.trim(),
+      category,
+      examType: examType || null,
+      classId: classId || null,
+      subjectId: subjectId || null,
+      termId: termId || null,
+      maxMarks: Number(maxMarks),
+      passingMarks: passingMarks ? Number(passingMarks) : null,
+      date: date || null,
+      status,
+      venue: venue || null,
+      duration: duration ? Number(duration) : null,
+      description: description || null,
+    } as any;
+    if (exam) {
+      updateExam.mutate({ examId: exam.id, data: body });
+    } else {
+      createExam.mutate({ data: body });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) { resetForm(); onClose(); } }}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{exam ? "Edit" : "New"} {category === "test" ? "Test" : "Term Exam"}</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3 py-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2 space-y-1">
+              <Label>Name *</Label>
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Mid-Term Mathematics" />
+            </div>
+            <div className="space-y-1">
+              <Label>Type</Label>
+              <Select value={examType} onValueChange={setExamType}>
+                <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                <SelectContent>
+                  {types.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Status</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Class</Label>
+              <Select value={classId || "_none_"} onValueChange={v => setClassId(v === "_none_" ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none_">— None —</SelectItem>
+                  {classes?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Subject</Label>
+              <Select value={subjectId || "_none_"} onValueChange={v => setSubjectId(v === "_none_" ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="Select subject" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none_">— None —</SelectItem>
+                  {subjects?.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Term</Label>
+              <Select value={termId || "_none_"} onValueChange={v => setTermId(v === "_none_" ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="Select term" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none_">— None —</SelectItem>
+                  {terms?.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Date</Label>
+              <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Max Marks *</Label>
+              <Input type="number" value={maxMarks} onChange={e => setMaxMarks(e.target.value)} min={1} />
+            </div>
+            <div className="space-y-1">
+              <Label>Passing Marks</Label>
+              <Input type="number" value={passingMarks} onChange={e => setPassingMarks(e.target.value)} min={0} placeholder="Optional" />
+            </div>
+            <div className="space-y-1">
+              <Label>Venue</Label>
+              <Input value={venue} onChange={e => setVenue(e.target.value)} placeholder="e.g. Room 101" />
+            </div>
+            <div className="space-y-1">
+              <Label>Duration (min)</Label>
+              <Input type="number" value={duration} onChange={e => setDuration(e.target.value)} placeholder="e.g. 90" />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label>Description</Label>
+              <Textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Optional notes" />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => { resetForm(); onClose(); }}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={createExam.isPending || updateExam.isPending}>
+            {exam ? "Save Changes" : "Create"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Overview Tab ─────────────────────────────────────────────────────────────
+
+function OverviewTab({ onTabChange }: { onTabChange: (tab: string) => void }) {
+  const { data: analytics, isLoading } = useGetExamAnalytics({ query: { queryKey: getGetExamAnalyticsQueryKey() } });
+  const stats = [
+    { label: "Total Exams", value: analytics?.totalExams ?? 0, icon: ClipboardList, color: "text-blue-600" },
+    { label: "Term Exams", value: analytics?.termExamCount ?? 0, icon: FileText, color: "text-purple-600" },
+    { label: "Completed", value: analytics?.completedCount ?? 0, icon: CheckCircle, color: "text-emerald-600" },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {stats.map(s => (
+          <Card key={s.label}>
+            <CardContent className="pt-4 pb-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground">{s.label}</p>
+                  {isLoading ? <Skeleton className="h-8 w-12 mt-1" /> : <p className="text-2xl font-bold">{s.value}</p>}
+                </div>
+                <s.icon className={`h-8 w-8 ${s.color} opacity-70`} />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <Calendar className="h-4 w-4" /> Upcoming Exams
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-32" /> : (analytics?.upcomingExams?.length ?? 0) === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No upcoming exams</p>
+            ) : (
+              <div className="space-y-2">
+                {(analytics?.upcomingExams as any[])?.map((e: any) => (
+                  <div key={e.id} className="flex items-center justify-between py-1.5 border-b last:border-0">
+                    <div>
+                      <p className="text-sm font-medium">{e.name}</p>
+                      <p className="text-xs text-muted-foreground">{e.className || "—"} · {e.subjectName || "General"}</p>
+                    </div>
+                    <span className="text-xs text-muted-foreground">{fmt(e.date)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <RefreshCw className="h-4 w-4" /> Recent Exams
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-32" /> : (analytics?.recentExams?.length ?? 0) === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No recent exams</p>
+            ) : (
+              <div className="space-y-2">
+                {(analytics?.recentExams as any[])?.map((e: any) => (
+                  <div key={e.id} className="flex items-center justify-between py-1.5 border-b last:border-0">
+                    <div>
+                      <p className="text-sm font-medium">{e.name}</p>
+                      <p className="text-xs text-muted-foreground">{e.className || "—"} · {e.subjectName || "General"}</p>
+                    </div>
+                    <Badge className={`text-xs ${STATUS_BADGE[e.status ?? "draft"]}`} variant="outline">
+                      {STATUSES.find(s => s.value === e.status)?.label ?? e.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex gap-3 flex-wrap">
+        <Button variant="outline" onClick={() => onTabChange("term-exams")}><Plus className="h-4 w-4 mr-1" />New Term Exam</Button>
+        <Button variant="outline" onClick={() => onTabChange("marks-entry")}><FileText className="h-4 w-4 mr-1" />Enter Marks</Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Exam List Tab (Tests & Term Exams) ───────────────────────────────────────
+
+function ExamListTab({ category }: { category: "test" | "term_exam" }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editExam, setEditExam] = useState<Exam | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [filterType, setFilterType] = useState("");
+  const [filterClass, setFilterClass] = useState("");
+  const [filterSection, setFilterSection] = useState("");
+  const [filterSubject, setFilterSubject] = useState("");
+  const [filterTerm, setFilterTerm] = useState("");
+
+  const types = category === "test" ? TEST_TYPES : TERM_EXAM_TYPES;
+
+  const params = useMemo(() => ({
+    category,
+    ...(filterType ? { examType: filterType } : {}),
+    ...(filterClass ? { classId: filterClass } : {}),
+    ...(filterSection ? { sectionId: filterSection } : {}),
+    ...(filterSubject ? { subjectId: filterSubject } : {}),
+    ...(filterTerm ? { termId: filterTerm } : {}),
+  }), [category, filterType, filterClass, filterSection, filterSubject, filterTerm]);
+
+  const { data: exams, isLoading } = useListExams(params, { query: { queryKey: getListExamsQueryKey(params) } });
+  const { data: classes } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
+  const { data: allSections } = useListSections(undefined, { query: { queryKey: getListSectionsQueryKey() } });
+  const { data: allSubjects } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
+  const { data: terms } = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
+
+  const sections = useMemo(() =>
+    filterClass ? (allSections ?? []).filter((s: any) => s.classId === filterClass) : (allSections ?? []),
+    [allSections, filterClass]);
+
+  const subjects = useMemo(() =>
+    filterClass ? (allSubjects ?? []).filter((s: any) => s.classId === filterClass) : (allSubjects ?? []),
+    [allSubjects, filterClass]);
+
+  const deleteExam = useDeleteExam({
+    mutation: {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
+        toast({ title: "Exam deleted" });
+        setDeleteId(null);
+      },
+    },
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex gap-2 flex-wrap">
+          <Select value={filterType || "_all_"} onValueChange={v => setFilterType(v === "_all_" ? "" : v)}>
+            <SelectTrigger className="w-36 h-8 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all_">All types</SelectItem>
+              {types.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterClass || "_all_"} onValueChange={v => {
+            const val = v === "_all_" ? "" : v;
+            setFilterClass(val);
+            setFilterSection("");
+            setFilterSubject("");
+          }}>
+            <SelectTrigger className="w-36 h-8 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all_">All classes</SelectItem>
+              {classes?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}{c.section ? ` (${c.section})` : ""}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterSection || "_all_"} onValueChange={v => setFilterSection(v === "_all_" ? "" : v)}>
+            <SelectTrigger className="w-36 h-8 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all_">All sections</SelectItem>
+              {sections.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterSubject || "_all_"} onValueChange={v => setFilterSubject(v === "_all_" ? "" : v)}>
+            <SelectTrigger className="w-36 h-8 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all_">All subjects</SelectItem>
+              {subjects.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterTerm || "_all_"} onValueChange={v => setFilterTerm(v === "_all_" ? "" : v)}>
+            <SelectTrigger className="w-32 h-8 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all_">All terms</SelectItem>
+              {terms?.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button size="sm" onClick={() => { setEditExam(null); setFormOpen(true); }}>
+          <Plus className="h-4 w-4 mr-1" />New {category === "test" ? "Test" : "Term Exam"}
+        </Button>
+      </div>
+
+      <div className="border rounded-md bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Class</TableHead>
+              <TableHead>Subject</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead>Max</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="w-20" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}><TableCell colSpan={8}><Skeleton className="h-8" /></TableCell></TableRow>
+              ))
+            ) : (exams?.length ?? 0) === 0 ? (
+              <TableRow>
+                <TableCell colSpan={8} className="text-center py-10 text-muted-foreground">
+                  No {category === "test" ? "tests" : "term exams"} found
+                </TableCell>
+              </TableRow>
+            ) : exams?.map(e => (
+              <TableRow key={e.id}>
+                <TableCell className="font-medium">{e.name}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {types.find(t => t.value === e.examType)?.label ?? (e.examType || "—")}
+                </TableCell>
+                <TableCell>{e.className || "—"}</TableCell>
+                <TableCell>{e.subjectName || "—"}</TableCell>
+                <TableCell className="text-sm">{fmt(e.date)}</TableCell>
+                <TableCell>{e.maxMarks}</TableCell>
+                <TableCell>
+                  <Badge className={`text-xs ${STATUS_BADGE[e.status ?? "draft"]}`} variant="outline">
+                    {STATUSES.find(s => s.value === e.status)?.label ?? e.status}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditExam(e); setFormOpen(true); }}>
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => setDeleteId(e.id)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <ExamFormDialog
+        open={formOpen}
+        onClose={() => { setFormOpen(false); setEditExam(null); }}
+        category={category}
+        exam={editExam}
+      />
+
+      <AlertDialog open={!!deleteId} onOpenChange={v => !v && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete exam?</AlertDialogTitle>
+            <AlertDialogDescription>All marks for this exam will also be deleted. This cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteId && deleteExam.mutate({ examId: deleteId })}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// ─── Marks Entry Tab ──────────────────────────────────────────────────────────
+
+type LocalEntry = { marks: string; isAbsent: boolean; teacherRemarks: string };
+
+function MarksEntryTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [examId, setExamId] = useState("");
+  const [localMarks, setLocalMarks] = useState<Record<string, LocalEntry>>({});
+  const [aiLoading, setAiLoading] = useState(false);
+  const [meFilterClass, setMeFilterClass] = useState("");
+  const [meFilterSection, setMeFilterSection] = useState("");
+  const [meFilterSubject, setMeFilterSubject] = useState("");
+
+  const { data: allExams } = useListExams({}, { query: { queryKey: getListExamsQueryKey() } });
+  const { data: meClasses } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
+  const { data: meAllSections } = useListSections(undefined, { query: { queryKey: getListSectionsQueryKey() } });
+  const { data: meAllSubjects } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
+
+  const meSections = useMemo(() =>
+    meFilterClass ? (meAllSections ?? []).filter((s: any) => s.classId === meFilterClass) : (meAllSections ?? []),
+    [meAllSections, meFilterClass]);
+
+  const meSubjects = useMemo(() =>
+    meFilterClass ? (meAllSubjects ?? []).filter((s: any) => s.classId === meFilterClass) : (meAllSubjects ?? []),
+    [meAllSubjects, meFilterClass]);
+
+  const exams = useMemo(() => (allExams ?? []).filter(e => {
+    if (meFilterClass && e.classId && e.classId !== meFilterClass) return false;
+    if (meFilterSection && (e as any).sectionId && (e as any).sectionId !== meFilterSection) return false;
+    if (meFilterSubject && e.subjectId && e.subjectId !== meFilterSubject) return false;
+    return true;
+  }), [allExams, meFilterClass, meFilterSection, meFilterSubject]);
+  const { data: roster, isLoading: rosterLoading } = useGetGradeRoster(
+    { examId },
+    { query: { enabled: !!examId, queryKey: getGetGradeRosterQueryKey({ examId }) } }
+  );
+  const saveGrades = useSaveGrades({
+    mutation: {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getGetGradeRosterQueryKey({ examId }) });
+        toast({ title: "Marks saved" });
+      },
+    },
+  });
+  const generateRemarks = useGenerateExamAiRemarks({ mutation: {} });
+
+  const entries = roster?.entries ?? [];
+  const selectedExam = exams?.find(e => e.id === examId);
+
+  useMemo(() => {
+    if (roster) {
+      const init: Record<string, LocalEntry> = {};
+      for (const e of roster.entries) {
+        init[e.studentId] = {
+          marks: e.marks != null ? String(e.marks) : "",
+          isAbsent: (e as any).isAbsent ?? false,
+          teacherRemarks: (e as any).teacherRemarks ?? "",
+        };
+      }
+      setLocalMarks(init);
+    }
+  }, [roster]);
+
+  const handleSave = () => {
+    if (!examId) return;
+    saveGrades.mutate({
+      data: {
+        examId,
+        entries: entries.map(e => {
+          const local = localMarks[e.studentId];
+          return {
+            studentId: e.studentId,
+            marks: local?.isAbsent ? null : (local?.marks ? Number(local.marks) : null),
+            isAbsent: local?.isAbsent ?? false,
+            teacherRemarks: local?.teacherRemarks || null,
+          };
+        }),
+      },
+    });
+  };
+
+  const handleAiRemarks = async () => {
+    if (!selectedExam || entries.length === 0) return;
+    setAiLoading(true);
+    try {
+      const result = await generateRemarks.mutateAsync({
+        data: {
+          examId: selectedExam.id,
+          examName: selectedExam.name,
+          subjectName: selectedExam.subjectName ?? null,
+          entries: entries.map(e => {
+            const local = localMarks[e.studentId];
+            return {
+              studentId: e.studentId,
+              studentName: e.studentName,
+              marks: local?.marks ? Number(local.marks) : null,
+              maxMarks: selectedExam.maxMarks,
+              isAbsent: local?.isAbsent ?? false,
+            };
+          }),
+        },
+      }) as any;
+      if (result?.remarks) {
+        setLocalMarks(prev => {
+          const next = { ...prev };
+          for (const r of result.remarks) {
+            if (next[r.studentId]) next[r.studentId] = { ...next[r.studentId], teacherRemarks: r.remark };
+          }
+          return next;
+        });
+        toast({ title: "AI remarks generated", description: "Review and save when ready." });
+      }
+    } catch {
+      toast({ title: "AI remarks failed", variant: "destructive" });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2 items-center">
+        <Select value={meFilterClass || "_all_"} onValueChange={v => {
+          const val = v === "_all_" ? "" : v;
+          setMeFilterClass(val);
+          setMeFilterSection("");
+          setMeFilterSubject("");
+          setExamId("");
+          setLocalMarks({});
+        }}>
+          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All classes" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All classes</SelectItem>
+            {meClasses?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}{(c as any).section ? ` (${(c as any).section})` : ""}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={meFilterSection || "_all_"} onValueChange={v => { setMeFilterSection(v === "_all_" ? "" : v); setExamId(""); setLocalMarks({}); }}>
+          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All sections" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All sections</SelectItem>
+            {meSections.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={meFilterSubject || "_all_"} onValueChange={v => { setMeFilterSubject(v === "_all_" ? "" : v); setExamId(""); setLocalMarks({}); }}>
+          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All subjects" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All subjects</SelectItem>
+            {meSubjects.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex-1 min-w-48">
+          <Select value={examId} onValueChange={v => { setExamId(v); setLocalMarks({}); }}>
+            <SelectTrigger><SelectValue placeholder="Select an exam..." /></SelectTrigger>
+            <SelectContent>
+              {exams?.map(e => (
+                <SelectItem key={e.id} value={e.id}>
+                  {e.name}{e.className ? ` — ${e.className}` : ""}{e.subjectName ? ` / ${e.subjectName}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {examId && (
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={handleAiRemarks} disabled={aiLoading}>
+              <Sparkles className="h-4 w-4 mr-1 text-purple-500" />
+              {aiLoading ? "Generating…" : "AI Remarks"}
+            </Button>
+            <Button size="sm" onClick={handleSave} disabled={saveGrades.isPending}>
+              {saveGrades.isPending ? "Saving…" : "Save All"}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {examId && selectedExam && (
+        <div className="text-sm text-muted-foreground flex gap-4 flex-wrap">
+          <span>Max Marks: <strong className="text-foreground">{selectedExam.maxMarks}</strong></span>
+          {selectedExam.passingMarks != null && (
+            <span>Passing: <strong className="text-foreground">{selectedExam.passingMarks}</strong></span>
+          )}
+          {selectedExam.className && (
+            <span>Class: <strong className="text-foreground">{selectedExam.className}</strong></span>
+          )}
+          {selectedExam.subjectName && (
+            <span>Subject: <strong className="text-foreground">{selectedExam.subjectName}</strong></span>
+          )}
+        </div>
+      )}
+
+      {examId ? (
+        rosterLoading ? (
+          <Skeleton className="h-64" />
+        ) : entries.length === 0 ? (
+          <div className="text-center py-16 text-muted-foreground border rounded-md">
+            <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
+            <p>No students found for this exam's class</p>
+          </div>
+        ) : (
+          <div className="border rounded-md bg-card overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-8">#</TableHead>
+                  <TableHead>Student</TableHead>
+                  <TableHead className="w-28">Marks</TableHead>
+                  <TableHead className="w-20">Absent</TableHead>
+                  <TableHead>Teacher Remarks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {entries.map((e, idx) => {
+                  const local = localMarks[e.studentId] ?? { marks: "", isAbsent: false, teacherRemarks: "" };
+                  return (
+                    <TableRow key={e.studentId}>
+                      <TableCell className="text-muted-foreground text-sm">{idx + 1}</TableCell>
+                      <TableCell className="font-medium">
+                        <span className="inline-flex items-center gap-1.5">
+                          {e.studentName}
+                          <RemarkBadge studentId={e.studentId} />
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={selectedExam?.maxMarks}
+                          value={local.isAbsent ? "" : local.marks}
+                          disabled={local.isAbsent}
+                          onChange={ev => setLocalMarks(p => ({ ...p, [e.studentId]: { ...p[e.studentId] ?? local, marks: ev.target.value } }))}
+                          className="h-8 w-24"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={local.isAbsent}
+                          onCheckedChange={v => setLocalMarks(p => ({ ...p, [e.studentId]: { ...(p[e.studentId] ?? local), isAbsent: v, marks: v ? "" : (p[e.studentId]?.marks ?? "") } }))}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          value={local.teacherRemarks}
+                          onChange={ev => setLocalMarks(p => ({ ...p, [e.studentId]: { ...(p[e.studentId] ?? local), teacherRemarks: ev.target.value } }))}
+                          placeholder="Optional remark"
+                          className="h-8"
+                        />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )
+      ) : (
+        <div className="text-center py-16 text-muted-foreground border rounded-md border-dashed">
+          <FileText className="h-8 w-8 mx-auto mb-2 opacity-40" />
+          <p>Select an exam to enter marks</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Results Tab ──────────────────────────────────────────────────────────────
+
+function ResultsTab() {
+  const [examId, setExamId] = useState("");
+  const [rtFilterClass, setRtFilterClass] = useState("");
+  const [rtFilterSection, setRtFilterSection] = useState("");
+  const [rtFilterSubject, setRtFilterSubject] = useState("");
+
+  const { data: allExams } = useListExams({}, { query: { queryKey: getListExamsQueryKey() } });
+  const { data: rtClasses } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
+  const { data: rtAllSections } = useListSections(undefined, { query: { queryKey: getListSectionsQueryKey() } });
+  const { data: rtAllSubjects } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
+
+  const rtSections = useMemo(() =>
+    rtFilterClass ? (rtAllSections ?? []).filter((s: any) => s.classId === rtFilterClass) : (rtAllSections ?? []),
+    [rtAllSections, rtFilterClass]);
+  const rtSubjects = useMemo(() =>
+    rtFilterClass ? (rtAllSubjects ?? []).filter((s: any) => s.classId === rtFilterClass) : (rtAllSubjects ?? []),
+    [rtAllSubjects, rtFilterClass]);
+
+  const exams = useMemo(() => (allExams ?? []).filter(e => {
+    if (rtFilterClass && e.classId && e.classId !== rtFilterClass) return false;
+    if (rtFilterSection && (e as any).sectionId && (e as any).sectionId !== rtFilterSection) return false;
+    if (rtFilterSubject && e.subjectId && e.subjectId !== rtFilterSubject) return false;
+    return true;
+  }), [allExams, rtFilterClass, rtFilterSection, rtFilterSubject]);
+
+  const { data: results, isLoading } = useGetExamClassResults(examId, {
+    query: { enabled: !!examId, queryKey: getGetExamClassResultsQueryKey(examId) },
+  });
+
+  const handlePrint = () => {
+    if (!results) return;
+    const rows = (results.entries as any[]).map((e: any, i: number) => `
+      <tr>
+        <td>${i + 1}</td><td>${e.rank ?? "—"}</td><td>${e.studentName}</td>
+        <td>${e.isAbsent ? "Absent" : (e.totalMarks ?? "—")}</td>
+        <td>${results.maxMarks}</td>
+        <td>${e.isAbsent ? "—" : (e.percentage != null ? e.percentage + "%" : "—")}</td>
+        <td>${e.grade ?? "—"}</td>
+        <td>${e.gpa ?? "—"}</td>
+        <td style="color:${e.isAbsent ? "#888" : e.isPass ? "green" : "red"}">${e.isAbsent ? "Absent" : e.isPass ? "Pass" : "Fail"}</td>
+      </tr>`).join("");
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<html><head><title>Results — ${results.examName}</title><style>
+      body{font-family:Arial;padding:20px;font-size:12px}h2{margin-bottom:4px}p{margin:2px 0;color:#555}
+      table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f0f0f0}
+    </style></head><body>
+      <h2>${results.examName}</h2>
+      <p>Class: ${results.className ?? "—"} &nbsp;|&nbsp; Max: ${results.maxMarks} &nbsp;|&nbsp; Passing: ${results.passingMarks} &nbsp;|&nbsp; Pass Rate: ${results.passRate ?? "—"}% &nbsp;|&nbsp; Avg: ${results.classAvgPercent ?? "—"}%</p>
+      <table><thead><tr><th>#</th><th>Rank</th><th>Student</th><th>Marks</th><th>Max</th><th>%</th><th>Grade</th><th>GPA</th><th>Result</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    </body></html>`);
+    w.document.close();
+    w.print();
+  };
+
+  const statsCards = results
+    ? [
+        { label: "Total", value: (results as any).totalStudents, icon: Users, color: "text-blue-600" },
+        { label: "Passed", value: (results as any).passedStudents, icon: CheckCircle, color: "text-green-600" },
+        { label: "Failed", value: (results as any).failedStudents, icon: XCircle, color: "text-red-500" },
+        { label: "Absent", value: (results as any).absentStudents, icon: AlertCircle, color: "text-yellow-600" },
+      ]
+    : [];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2 items-center">
+        <Select value={rtFilterClass || "_all_"} onValueChange={v => {
+          const val = v === "_all_" ? "" : v;
+          setRtFilterClass(val);
+          setRtFilterSection("");
+          setRtFilterSubject("");
+          setExamId("");
+        }}>
+          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All classes" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All classes</SelectItem>
+            {rtClasses?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}{(c as any).section ? ` (${(c as any).section})` : ""}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={rtFilterSection || "_all_"} onValueChange={v => { setRtFilterSection(v === "_all_" ? "" : v); setExamId(""); }}>
+          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All sections" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All sections</SelectItem>
+            {rtSections.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={rtFilterSubject || "_all_"} onValueChange={v => { setRtFilterSubject(v === "_all_" ? "" : v); setExamId(""); }}>
+          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All subjects" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All subjects</SelectItem>
+            {rtSubjects.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex-1 min-w-48">
+          <Select value={examId} onValueChange={setExamId}>
+            <SelectTrigger><SelectValue placeholder="Select an exam..." /></SelectTrigger>
+            <SelectContent>
+              {exams?.map(e => (
+                <SelectItem key={e.id} value={e.id}>
+                  {e.name}{e.className ? ` — ${e.className}` : ""}{e.subjectName ? ` / ${e.subjectName}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {results && (
+          <Button variant="outline" size="sm" onClick={handlePrint}>
+            <Printer className="h-4 w-4 mr-1" />Print
+          </Button>
+        )}
+      </div>
+
+      {results && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {statsCards.map(s => (
+              <Card key={s.label} className="py-0">
+                <CardContent className="py-3 px-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-muted-foreground">{s.label}</p>
+                      <p className="text-xl font-bold">{s.value}</p>
+                    </div>
+                    <s.icon className={`h-6 w-6 ${s.color} opacity-70`} />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="flex gap-4 text-sm text-muted-foreground flex-wrap">
+            <span>Pass Rate: <strong className="text-foreground">{(results as any).passRate ?? "—"}%</strong></span>
+            <span>Class Avg: <strong className="text-foreground">{(results as any).classAvgPercent ?? "—"}%</strong></span>
+            <span>Max Marks: <strong className="text-foreground">{results.maxMarks}</strong></span>
+            <span>Passing: <strong className="text-foreground">{(results as any).passingMarks}</strong></span>
+          </div>
+        </>
+      )}
+
+      {examId ? (
+        isLoading ? (
+          <Skeleton className="h-64" />
+        ) : results ? (
+          <div className="border rounded-md bg-card overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-8">#</TableHead>
+                  <TableHead className="w-14">Rank</TableHead>
+                  <TableHead>Student</TableHead>
+                  <TableHead>Marks</TableHead>
+                  <TableHead>%</TableHead>
+                  <TableHead>Grade</TableHead>
+                  <TableHead>GPA</TableHead>
+                  <TableHead>Result</TableHead>
+                  <TableHead>Remarks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(results.entries as any[]).map((e: any, idx: number) => (
+                  <TableRow key={e.studentId}>
+                    <TableCell className="text-muted-foreground text-sm">{idx + 1}</TableCell>
+                    <TableCell className="font-medium">{e.rank ?? "—"}</TableCell>
+                    <TableCell className="font-medium">
+                      <span className="inline-flex items-center gap-1.5">
+                        {e.studentName}
+                        <RemarkBadge studentId={e.studentId} />
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {e.isAbsent
+                        ? <Badge variant="outline" className="bg-yellow-50 text-yellow-700 text-xs">Absent</Badge>
+                        : (e.totalMarks ?? "—")}
+                    </TableCell>
+                    <TableCell>{e.isAbsent ? "—" : (e.percentage != null ? `${e.percentage}%` : "—")}</TableCell>
+                    <TableCell><span className="font-semibold">{e.grade ?? "—"}</span></TableCell>
+                    <TableCell>{e.gpa ?? "—"}</TableCell>
+                    <TableCell>
+                      {e.isAbsent
+                        ? <span className="text-muted-foreground text-xs">Absent</span>
+                        : e.isPass
+                          ? <CheckCircle className="h-4 w-4 text-green-600" />
+                          : <XCircle className="h-4 w-4 text-red-500" />}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground max-w-48 truncate">{e.teacherRemarks || "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null
+      ) : (
+        <div className="text-center py-16 text-muted-foreground border rounded-md border-dashed">
+          <BarChart2 className="h-8 w-8 mx-auto mb-2 opacity-40" />
+          <p>Select an exam to view results</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Report Cards Tab ─────────────────────────────────────────────────────────
+
+function ReportCardsTab() {
+  const [studentId, setStudentId] = useState("");
+  const { data: students } = useListStudents({}, { query: { queryKey: getListStudentsQueryKey() } });
+  const { data: report, isLoading } = useGetReportCard(studentId, {
+    query: { enabled: !!studentId, queryKey: getGetReportCardQueryKey(studentId) },
+  });
+
+  const handlePrint = () => {
+    if (!report) return;
+    const rows = report.items
+      .map(i => `<tr><td>${i.subjectName}</td><td>${i.examName}</td><td>${i.marks ?? "N/A"}</td><td>${i.maxMarks}</td><td>${i.marks != null ? Math.round((i.marks / i.maxMarks) * 100) + "%" : "—"}</td><td>${i.grade ?? "—"}</td></tr>`)
+      .join("");
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<html><head><title>Report Card — ${report.studentName}</title><style>
+      body{font-family:Arial;padding:24px;font-size:13px}.header{text-align:center;border-bottom:2px solid #333;padding-bottom:12px;margin-bottom:16px}
+      h2{margin:0 0 4px}p{margin:3px 0;color:#555}table{width:100%;border-collapse:collapse;margin:16px 0}
+      th,td{border:1px solid #ccc;padding:7px 10px;text-align:left}th{background:#f0f0f0;font-weight:600}
+      .summary{margin-top:16px;padding:12px;background:#f9f9f9;border-radius:4px}
+    </style></head><body>
+      <div class="header"><h2>Report Card</h2><p>${report.studentName}${report.className ? ` &nbsp;|&nbsp; ${report.className}` : ""}</p>${report.termName ? `<p>${report.termName}</p>` : ""}</div>
+      <table><thead><tr><th>Subject</th><th>Exam</th><th>Marks</th><th>Max</th><th>%</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="summary"><strong>Overall Grade: ${report.overallGrade ?? "—"}</strong> &nbsp;|&nbsp; Average: ${report.averagePercent ?? "—"}%</div>
+    </body></html>`);
+    w.document.close();
+    w.print();
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex-1 min-w-48">
+          <Select value={studentId} onValueChange={setStudentId}>
+            <SelectTrigger><SelectValue placeholder="Select a student..." /></SelectTrigger>
+            <SelectContent>
+              {students?.map(s => (
+                <SelectItem key={s.id} value={s.id}>{s.firstName} {s.lastName}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {report && (
+          <Button variant="outline" size="sm" onClick={handlePrint}>
+            <Printer className="h-4 w-4 mr-1" />Print
+          </Button>
+        )}
+      </div>
+
+      {studentId ? (
+        isLoading ? (
+          <Skeleton className="h-64" />
+        ) : report ? (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-start justify-between">
+                <div>
+                  <CardTitle>{report.studentName}</CardTitle>
+                  <p className="text-sm text-muted-foreground mt-0.5">
+                    {report.className}{report.termName ? ` · ${report.termName}` : ""}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-muted-foreground">Overall Grade</p>
+                  <p className="text-2xl font-bold">{report.overallGrade ?? "—"}</p>
+                  <p className="text-xs text-muted-foreground">{report.averagePercent}% avg</p>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Subject</TableHead>
+                    <TableHead>Exam</TableHead>
+                    <TableHead>Marks</TableHead>
+                    <TableHead>Max</TableHead>
+                    <TableHead>%</TableHead>
+                    <TableHead>Grade</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {report.items.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-6 text-muted-foreground">No exam records</TableCell>
+                    </TableRow>
+                  ) : (
+                    report.items.map((item, i) => (
+                      <TableRow key={i}>
+                        <TableCell>{item.subjectName}</TableCell>
+                        <TableCell>{item.examName}</TableCell>
+                        <TableCell className="font-medium">{item.marks ?? "—"}</TableCell>
+                        <TableCell>{item.maxMarks}</TableCell>
+                        <TableCell>
+                          {item.marks != null ? `${Math.round((item.marks / item.maxMarks) * 100)}%` : "—"}
+                        </TableCell>
+                        <TableCell><span className="font-semibold">{item.grade ?? "—"}</span></TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        ) : null
+      ) : (
+        <div className="text-center py-16 text-muted-foreground border rounded-md border-dashed">
+          <GraduationCap className="h-8 w-8 mx-auto mb-2 opacity-40" />
+          <p>Select a student to view their report card</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Grade Config Tab ─────────────────────────────────────────────────────────
+
+type GradeRow = { label: string; minPercent: string; maxPercent: string; gpa: string; colorHex: string };
+
+function GradeConfigTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { data: configData, isLoading } = useGetGradeConfig({ query: { queryKey: getGetGradeConfigQueryKey() } });
+  const saveConfig = useSaveGradeConfig({
+    mutation: {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getGetGradeConfigQueryKey() });
+        toast({ title: "Grade configuration saved" });
+      },
+    },
+  });
+
+  const [items, setItems] = useState<GradeRow[]>([]);
+  const initialized = useRef(false);
+
+  useMemo(() => {
+    if (configData !== undefined && !initialized.current) {
+      const src = (configData as any[]);
+      if (src.length > 0) {
+        setItems(src.map((i: any) => ({
+          label: i.label,
+          minPercent: String(i.minPercent),
+          maxPercent: String(i.maxPercent),
+          gpa: String(i.gpa),
+          colorHex: i.colorHex ?? "#cccccc",
+        })));
+      } else {
+        setItems(DEFAULT_GRADE_CONFIG.map(i => ({
+          label: i.label,
+          minPercent: String(i.minPercent),
+          maxPercent: String(i.maxPercent),
+          gpa: String(i.gpa),
+          colorHex: i.colorHex,
+        })));
+      }
+      initialized.current = true;
+    }
+  }, [configData]);
+
+  const update = (idx: number, field: keyof GradeRow, value: string) => {
+    setItems(prev => prev.map((item, i) => i === idx ? { ...item, [field]: value } : item));
+  };
+
+  const handleSave = () => {
+    saveConfig.mutate({
+      data: {
+        items: items.map(i => ({
+          label: i.label,
+          minPercent: Number(i.minPercent),
+          maxPercent: Number(i.maxPercent),
+          gpa: Number(i.gpa),
+          colorHex: i.colorHex || null,
+        })),
+      },
+    });
+  };
+
+  const resetToDefault = () => {
+    initialized.current = false;
+    setItems(DEFAULT_GRADE_CONFIG.map(i => ({
+      label: i.label,
+      minPercent: String(i.minPercent),
+      maxPercent: String(i.maxPercent),
+      gpa: String(i.gpa),
+      colorHex: i.colorHex,
+    })));
+  };
+
+  return (
+    <div className="space-y-4 max-w-2xl">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">Grade Band Configuration</h3>
+          <p className="text-sm text-muted-foreground">Define grade labels, percentage ranges, and GPA values used in results and report cards.</p>
+        </div>
+        <div className="flex gap-2 shrink-0">
+          <Button variant="outline" size="sm" onClick={resetToDefault}>Reset Defaults</Button>
+          <Button size="sm" onClick={handleSave} disabled={saveConfig.isPending}>
+            {saveConfig.isPending ? "Saving…" : "Save Config"}
+          </Button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-64" />
+      ) : (
+        <div className="border rounded-md bg-card overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8" />
+                <TableHead>Grade</TableHead>
+                <TableHead>Min %</TableHead>
+                <TableHead>Max %</TableHead>
+                <TableHead>GPA</TableHead>
+                <TableHead>Color</TableHead>
+                <TableHead className="w-10" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((item, idx) => (
+                <TableRow key={idx}>
+                  <TableCell className="text-muted-foreground text-sm">{idx + 1}</TableCell>
+                  <TableCell>
+                    <Input value={item.label} onChange={e => update(idx, "label", e.target.value)} className="h-8 w-16 font-semibold" />
+                  </TableCell>
+                  <TableCell>
+                    <Input type="number" value={item.minPercent} onChange={e => update(idx, "minPercent", e.target.value)} className="h-8 w-20" min={0} max={100} />
+                  </TableCell>
+                  <TableCell>
+                    <Input type="number" value={item.maxPercent} onChange={e => update(idx, "maxPercent", e.target.value)} className="h-8 w-20" min={0} max={100} />
+                  </TableCell>
+                  <TableCell>
+                    <Input type="number" value={item.gpa} onChange={e => update(idx, "gpa", e.target.value)} className="h-8 w-20" min={0} max={4} step={0.1} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <input type="color" value={item.colorHex} onChange={e => update(idx, "colorHex", e.target.value)} className="h-8 w-10 rounded cursor-pointer border" />
+                      <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: item.colorHex }} />
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive"
+                      onClick={() => setItems(prev => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="p-3 border-t">
+            <Button
+              variant="ghost" size="sm"
+              onClick={() => setItems(prev => [...prev, { label: "", minPercent: "0", maxPercent: "100", gpa: "0", colorHex: "#cccccc" }])}
+            >
+              <Plus className="h-4 w-4 mr-1" />Add Grade Band
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Terms Management Tab ─────────────────────────────────────────────────────
+
+type TermRecord = {
+  id: string;
+  name: string;
+  academicYear?: string | null;
+  startDate?: string | Date | null;
+  endDate?: string | Date | null;
+  resultDate?: string | Date | null;
+  isCurrent: boolean;
+  classId?: string | null;
+  passingPercentage?: number | null;
+  finalWeightage?: number | null;
+  details?: string | null;
+};
+
+function fmtDate(d: string | Date | null | undefined) {
+  if (!d) return "—";
+  return typeof d === "string" ? d.slice(0, 10) : d.toISOString().slice(0, 10);
+}
+function toDateInput(d: string | Date | null | undefined): string {
+  if (!d) return "";
+  return typeof d === "string" ? d.slice(0, 10) : d.toISOString().slice(0, 10);
+}
+
+interface TermFormState {
+  name: string; classId: string; passingPercentage: string; finalWeightage: string;
+  startDate: string; endDate: string; resultDate: string; details: string; isCurrent: boolean;
+}
+const EMPTY_TERM: TermFormState = { name:"", classId:"", passingPercentage:"", finalWeightage:"", startDate:"", endDate:"", resultDate:"", details:"", isCurrent:false };
+function termFromRecord(t: TermRecord): TermFormState {
+  return { name:t.name, classId:t.classId??"", passingPercentage:t.passingPercentage!=null?String(t.passingPercentage):"", finalWeightage:t.finalWeightage!=null?String(t.finalWeightage):"", startDate:toDateInput(t.startDate), endDate:toDateInput(t.endDate), resultDate:toDateInput(t.resultDate), details:t.details??"", isCurrent:t.isCurrent };
+}
+
+function TermsManagementTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<TermRecord | null>(null);
+  const [form, setForm] = useState<TermFormState>(EMPTY_TERM);
+  const [saving, setSaving] = useState(false);
+
+  const { data: terms, isLoading } = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
+  const { data: classes } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
+
+  const createTerm = useCreateTerm({ mutation: { onSuccess: () => { qc.invalidateQueries({ queryKey: getListTermsQueryKey() }); close_(); toast({ title: "Term created" }); }, onError: () => toast({ title: "Failed to save", variant: "destructive" }) } });
+
+  function close_() { setOpen(false); setEditing(null); setForm(EMPTY_TERM); }
+  function openNew() { setEditing(null); setForm(EMPTY_TERM); setOpen(true); }
+  function openEdit(t: TermRecord) { setEditing(t); setForm(termFromRecord(t)); setOpen(true); }
+  function setF(k: keyof TermFormState, v: string | boolean) { setForm(f => ({ ...f, [k]: v })); }
+
+  async function handleSave() {
+    if (!form.name.trim()) { toast({ title: "Term Name is required", variant: "destructive" }); return; }
+    if (!form.startDate) { toast({ title: "Start Date is required", variant: "destructive" }); return; }
+    if (!form.endDate) { toast({ title: "End Date is required", variant: "destructive" }); return; }
+    const body: any = { name:form.name.trim(), classId:form.classId||null, passingPercentage:form.passingPercentage?Number(form.passingPercentage):null, finalWeightage:form.finalWeightage?Number(form.finalWeightage):null, startDate:new Date(form.startDate), endDate:new Date(form.endDate), resultDate:form.resultDate?new Date(form.resultDate):null, details:form.details||null, isCurrent:form.isCurrent };
+    if (editing) {
+      setSaving(true);
+      await fetch(`/api/terms/${editing.id}`, { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+      qc.invalidateQueries({ queryKey: getListTermsQueryKey() });
+      setSaving(false); close_(); toast({ title: "Term updated" });
+    } else {
+      createTerm.mutate({ data: body });
+    }
+  }
+
+  async function handleDelete(id: string) {
+    await fetch(`/api/terms/${id}`, { method:"DELETE" });
+    qc.invalidateQueries({ queryKey: getListTermsQueryKey() });
+    toast({ title: "Term deleted" });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-muted-foreground">Manage academic terms used across exams and marks entry.</p>
+        <Button size="sm" onClick={openNew}><Plus className="h-4 w-4 mr-1" />Add Term</Button>
+      </div>
+
+      {isLoading ? <Skeleton className="h-48" /> : (
+        <div className="border rounded-md bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Term Name</TableHead>
+                <TableHead>Dates</TableHead>
+                <TableHead>Result Date</TableHead>
+                <TableHead>Class</TableHead>
+                <TableHead>Passing %</TableHead>
+                <TableHead>Weightage %</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-20" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(terms as TermRecord[] | undefined)?.map(t => {
+                const cls = classes?.find(c => c.id === t.classId);
+                return (
+                  <TableRow key={t.id}>
+                    <TableCell className="font-medium">{t.name}</TableCell>
+                    <TableCell className="text-sm">{fmtDate(t.startDate)} → {fmtDate(t.endDate)}</TableCell>
+                    <TableCell className="text-sm">{fmtDate(t.resultDate)}</TableCell>
+                    <TableCell className="text-sm">{cls?.name ?? "All classes"}</TableCell>
+                    <TableCell className="text-sm">{t.passingPercentage != null ? `${t.passingPercentage}%` : "—"}</TableCell>
+                    <TableCell className="text-sm">{t.finalWeightage != null ? `${t.finalWeightage}%` : "—"}</TableCell>
+                    <TableCell>{t.isCurrent ? <Badge>Current</Badge> : <Badge variant="outline">Inactive</Badge>}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-1">
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(t)}><Pencil className="h-3.5 w-3.5" /></Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleDelete(t.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {(!terms || terms.length === 0) && (
+                <TableRow><TableCell colSpan={8} className="text-center py-10 text-muted-foreground">No terms yet. Add your first term.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={v => { if (!v) close_(); }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit Term" : "Add Term"}</DialogTitle>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-2">
+            <div className="col-span-2 space-y-1">
+              <Label>Class <span className="text-muted-foreground font-normal text-xs">(leave blank for all classes)</span></Label>
+              <Select value={form.classId || "_none_"} onValueChange={v => setF("classId", v === "_none_" ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="All classes" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none_">— All classes —</SelectItem>
+                  {classes?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Passing %</Label>
+              <Input type="number" min={0} max={100} placeholder="Passing Percentage" value={form.passingPercentage} onChange={e => setF("passingPercentage", e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Final Weightage %</Label>
+              <Input type="number" min={0} max={100} placeholder="Final Weightage %" value={form.finalWeightage} onChange={e => setF("finalWeightage", e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Start Date <span className="text-destructive">*</span></Label>
+              <Input type="date" value={form.startDate} onChange={e => setF("startDate", e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>End Date <span className="text-destructive">*</span></Label>
+              <Input type="date" value={form.endDate} onChange={e => setF("endDate", e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Term Name <span className="text-destructive">*</span></Label>
+              <Input placeholder="Term Name" value={form.name} onChange={e => setF("name", e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Result Date</Label>
+              <Input type="date" value={form.resultDate} onChange={e => setF("resultDate", e.target.value)} />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label>Details</Label>
+              <Textarea placeholder="About term..." rows={3} value={form.details} onChange={e => setF("details", e.target.value)} />
+            </div>
+            <div className="col-span-2 flex items-center gap-2">
+              <input type="checkbox" id="termIsCurrent" checked={form.isCurrent} onChange={e => setF("isCurrent", e.target.checked)} className="rounded" />
+              <Label htmlFor="termIsCurrent" className="cursor-pointer">Mark as current term</Label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={close_}>Cancel</Button>
+            <Button onClick={handleSave} disabled={createTerm.isPending || saving} className="bg-green-600 hover:bg-green-700 text-white">
+              {createTerm.isPending || saving ? "Saving..." : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export default function ExamsPage() {
+  const [tab, setTab] = useState("overview");
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Examinations</h1>
+        <p className="text-muted-foreground text-sm mt-1">Manage tests, term exams, marks, results, and report cards</p>
+      </div>
+
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
+          <TabsTrigger value="overview" className="text-xs gap-1"><LayoutDashboard className="h-3.5 w-3.5" />Overview</TabsTrigger>
+          <TabsTrigger value="term-exams" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />Terms</TabsTrigger>
+          <TabsTrigger value="marks-entry" className="text-xs gap-1"><ClipboardList className="h-3.5 w-3.5" />Marks Entry</TabsTrigger>
+          <TabsTrigger value="results" className="text-xs gap-1"><BarChart2 className="h-3.5 w-3.5" />Results & Ranks</TabsTrigger>
+          <TabsTrigger value="report-cards" className="text-xs gap-1"><Award className="h-3.5 w-3.5" />Report Cards</TabsTrigger>
+          <TabsTrigger value="grade-config" className="text-xs gap-1"><Settings2 className="h-3.5 w-3.5" />Grade Config</TabsTrigger>
+        </TabsList>
+
+        <Separator className="my-4" />
+
+        <TabsContent value="overview"><OverviewTab onTabChange={setTab} /></TabsContent>
+        <TabsContent value="term-exams"><TermsManagementTab /></TabsContent>
+        <TabsContent value="marks-entry"><MarksEntryTab /></TabsContent>
+        <TabsContent value="results"><ResultsTab /></TabsContent>
+        <TabsContent value="report-cards"><ReportCardsTab /></TabsContent>
+        <TabsContent value="grade-config"><GradeConfigTab /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
