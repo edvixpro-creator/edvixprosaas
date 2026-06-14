@@ -996,6 +996,7 @@ export default function CMSPage() {
     errors: { row: number; field?: string; message: string }[];
   } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const importedCsvRef = useRef<{ headers: string[]; rows: string[][] } | null>(null);
 
   // Column-mapping dialog
   const [csvMappingOpen, setCsvMappingOpen] = useState(false);
@@ -1252,6 +1253,43 @@ export default function CMSPage() {
     }
   }
 
+  // ── Failed-rows CSV download ────────────────────────────────────────────────
+  function downloadFailedRows() {
+    const cached = importedCsvRef.current;
+    const result = importResult;
+    if (!cached || !result || result.errors.length === 0) return;
+
+    const { headers, rows } = cached;
+
+    const csvEscape = (v: string) => {
+      if (v.includes(",") || v.includes('"') || v.includes("\n")) {
+        return `"${v.replace(/"/g, '""')}"`;
+      }
+      return v;
+    };
+
+    const outHeaders = [...headers, "error"];
+    const lines: string[] = [outHeaders.map(csvEscape).join(",")];
+
+    result.errors.forEach(({ row, message }) => {
+      const dataRowIndex = row - 2; // row number is 1-indexed accounting for header
+      const rowData = rows[dataRowIndex] ?? [];
+      // Pad to header length in case row is short
+      const padded = Array.from({ length: headers.length }, (_, i) => rowData[i] ?? "");
+      lines.push([...padded.map(csvEscape), csvEscape(message)].join(","));
+    });
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "cms-import-failed-rows.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   // ── Import ─────────────────────────────────────────────────────────────────
   function handleCancelImport() {
     if (importAbortRef.current) {
@@ -1465,6 +1503,10 @@ export default function CMSPage() {
     e.target.value = "";
     try {
       const text = await file.text();
+      const allRows = parseFullCsv(text);
+      if (allRows.length >= 2) {
+        importedCsvRef.current = { headers: allRows[0], rows: allRows.slice(1) };
+      }
       const headers = parseFirstCsvRow(text.split(/\r?\n/)[0] ?? "");
       if (headers.length === 0) {
         toast({ title: "Import failed", description: "Could not detect any columns in the CSV.", variant: "destructive" });
@@ -2491,7 +2533,14 @@ export default function CMSPage() {
               )}
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex-row justify-between sm:justify-between gap-2">
+            {importResult && importResult.errors.length > 0 ? (
+              <Button variant="outline" className="gap-1.5 text-red-700 border-red-200 hover:bg-red-50" onClick={downloadFailedRows}>
+                <Download size={14} /> Download failed rows
+              </Button>
+            ) : (
+              <span />
+            )}
             <Button variant="outline" onClick={() => setImportResult(null)}>Close</Button>
           </DialogFooter>
         </DialogContent>
