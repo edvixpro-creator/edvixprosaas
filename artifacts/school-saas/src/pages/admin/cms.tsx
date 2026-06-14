@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   Settings, ChevronRight, BarChart2,
   History, Copy, RotateCcw, X, Folder,
   HelpCircle, Navigation, ArrowUp, ArrowDown,
+  Download, Upload, AlertCircle, CheckCircle2,
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -773,6 +774,16 @@ export default function CMSPage() {
   // Action state
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
+  // Import / Export
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    created: number;
+    updated: number;
+    errors: { row: number; message: string }[];
+  } | null>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
+
   // Categories
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -942,6 +953,58 @@ export default function CMSPage() {
     setForm((f) => ({ ...f, body: f.body + (f.body ? "\n" : "") + md }));
   }
 
+  // ── Export ─────────────────────────────────────────────────────────────────
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (typeFilter !== "all") params.set("type", typeFilter);
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (search.trim()) params.set("q", search.trim());
+      const r = await fetch(`/api/cms/content/export?${params}`);
+      if (!r.ok) throw new Error(await r.text());
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cms-export.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast({ title: "Export downloaded" });
+    } catch (err) {
+      toast({ title: "Export failed", description: String(err), variant: "destructive" });
+    }
+    setExporting(false);
+  }
+
+  // ── Import ─────────────────────────────────────────────────────────────────
+  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setImporting(true);
+    try {
+      const csv = await file.text();
+      const r = await fetch("/api/cms/content/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csv }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        toast({ title: "Import failed", description: data.error || "Unknown error", variant: "destructive" });
+      } else {
+        setImportResult(data);
+        fetchItems();
+      }
+    } catch (err) {
+      toast({ title: "Import failed", description: String(err), variant: "destructive" });
+    }
+    setImporting(false);
+  }
+
   // ─── Content Section ───────────────────────────────────────────────────────
   const ContentSection = (
     <div className="space-y-5">
@@ -957,9 +1020,40 @@ export default function CMSPage() {
               : "Blog posts, articles, announcements, testimonials, pages, FAQs"}
           </p>
         </div>
-        <Button onClick={openCreate} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5">
-          <Plus size={14} /> New Content
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={handleImportFile}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-sm"
+            onClick={() => importFileRef.current?.click()}
+            disabled={importing}
+            title="Import CSV — rows without an id create new items; rows with a matching id update existing ones"
+          >
+            <Upload size={13} />
+            {importing ? "Importing…" : "Import CSV"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-sm"
+            onClick={handleExport}
+            disabled={exporting}
+            title="Export current filter selection as CSV"
+          >
+            <Download size={13} />
+            {exporting ? "Exporting…" : "Export CSV"}
+          </Button>
+          <Button onClick={openCreate} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5 h-8 text-sm">
+            <Plus size={14} /> New Content
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -1481,6 +1575,65 @@ export default function CMSPage() {
         contentId={revContentId}
         onRestored={fetchItems}
       />
+
+      {/* Import Results Dialog */}
+      <Dialog open={importResult !== null} onOpenChange={(v) => { if (!v) setImportResult(null); }}>
+        <DialogContent className="max-w-lg max-h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload size={16} className="text-[#1e3a5f]" /> Import Results
+            </DialogTitle>
+          </DialogHeader>
+          {importResult && (
+            <div className="flex-1 overflow-y-auto space-y-4 py-1">
+              {/* Summary */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-green-50 border border-green-200 rounded-xl p-3 flex items-center gap-2.5">
+                  <CheckCircle2 size={18} className="text-green-600 shrink-0" />
+                  <div>
+                    <p className="text-lg font-bold leading-none text-green-700">{importResult.created + importResult.updated}</p>
+                    <p className="text-[11px] text-green-600 mt-0.5">
+                      {importResult.created} created · {importResult.updated} updated
+                    </p>
+                  </div>
+                </div>
+                <div className={`rounded-xl p-3 flex items-center gap-2.5 border ${importResult.errors.length > 0 ? "bg-red-50 border-red-200" : "bg-gray-50 border-gray-200"}`}>
+                  <AlertCircle size={18} className={importResult.errors.length > 0 ? "text-red-600 shrink-0" : "text-gray-400 shrink-0"} />
+                  <div>
+                    <p className={`text-lg font-bold leading-none ${importResult.errors.length > 0 ? "text-red-700" : "text-gray-500"}`}>{importResult.errors.length}</p>
+                    <p className={`text-[11px] mt-0.5 ${importResult.errors.length > 0 ? "text-red-600" : "text-gray-400"}`}>
+                      {importResult.errors.length === 1 ? "row error" : "row errors"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              {/* Errors */}
+              {importResult.errors.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Row Errors</p>
+                  <div className="border rounded-xl divide-y overflow-hidden">
+                    {importResult.errors.map((err, i) => (
+                      <div key={i} className="flex items-start gap-2.5 px-3 py-2 bg-red-50/50">
+                        <AlertCircle size={13} className="text-red-500 shrink-0 mt-0.5" />
+                        <span className="text-xs">
+                          <span className="font-semibold text-red-700">Row {err.row}:</span>{" "}
+                          <span className="text-gray-700">{err.message}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {importResult.errors.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-2">All rows imported successfully.</p>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setImportResult(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

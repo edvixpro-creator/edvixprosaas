@@ -295,6 +295,220 @@ router.post("/cms/content/:id/schedule", requireAuth, requirePlatformOwner, asyn
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// CONTENT — IMPORT / EXPORT  (must be before /:id)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const CSV_HEADERS = [
+  "id", "type", "title", "status", "author", "excerpt", "body",
+  "tags", "categoryId", "coverImageUrl",
+  "metaTitle", "metaDescription", "ogImageUrl", "canonicalUrl",
+  "isFeatured", "sortOrder",
+];
+
+function csvEscape(val: unknown): string {
+  const s = val == null ? "" : String(val);
+  if (s.includes('"') || s.includes(",") || s.includes("\n") || s.includes("\r")) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function csvRow(values: unknown[]): string {
+  return values.map(csvEscape).join(",");
+}
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let col = "";
+  let row: string[] = [];
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { col += '"'; i++; }
+        else { inQuotes = false; }
+      } else {
+        col += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(col); col = "";
+      } else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(col); col = "";
+        rows.push(row); row = [];
+      } else {
+        col += ch;
+      }
+    }
+  }
+  row.push(col);
+  if (row.some((c) => c !== "")) rows.push(row);
+  return rows;
+}
+
+// GET /cms/content/export — download all (or filtered) content as CSV
+router.get("/cms/content/export", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
+  try {
+    const { type, status, q } = req.query as Record<string, string | undefined>;
+    const conditions = [];
+    if (type && type !== "all") conditions.push(eq(cmsContentTable.type, type));
+    if (status && status !== "all") conditions.push(eq(cmsContentTable.status, status));
+    if (q) {
+      conditions.push(
+        or(
+          ilike(cmsContentTable.title, `%${q}%`),
+          ilike(cmsContentTable.body, `%${q}%`),
+          ilike(cmsContentTable.tags, `%${q}%`)
+        )!
+      );
+    }
+    const rows = await db
+      .select()
+      .from(cmsContentTable)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(cmsContentTable.updatedAt));
+
+    const lines: string[] = [csvRow(CSV_HEADERS)];
+    for (const row of rows) {
+      lines.push(csvRow([
+        row.id,
+        row.type,
+        row.title,
+        row.status,
+        row.author ?? "",
+        row.excerpt ?? "",
+        row.body ?? "",
+        row.tags ?? "",
+        row.categoryId ?? "",
+        row.coverImageUrl ?? "",
+        row.metaTitle ?? "",
+        row.metaDescription ?? "",
+        row.ogImageUrl ?? "",
+        row.canonicalUrl ?? "",
+        row.isFeatured ? "true" : "false",
+        String(row.sortOrder ?? 0),
+      ]));
+    }
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="cms-export.csv"');
+    res.send(lines.join("\n"));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Export failed" });
+  }
+});
+
+// POST /cms/content/import — bulk create/update from CSV
+router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
+  try {
+    const { csv } = req.body ?? {};
+    if (typeof csv !== "string" || !csv.trim()) {
+      res.status(400).json({ error: "csv string is required" });
+      return;
+    }
+
+    const allRows = parseCsv(csv.trim());
+    if (allRows.length < 2) {
+      res.status(400).json({ error: "CSV must have a header row and at least one data row" });
+      return;
+    }
+
+    const [headerRow, ...dataRows] = allRows;
+    const colIndex: Record<string, number> = {};
+    headerRow.forEach((h, i) => { colIndex[h.trim().toLowerCase()] = i; });
+
+    const get = (row: string[], name: string) => {
+      const idx = colIndex[name];
+      return idx !== undefined ? (row[idx] ?? "").trim() : "";
+    };
+
+    const errors: { row: number; message: string }[] = [];
+    let created = 0;
+    let updated = 0;
+
+    for (let i = 0; i < dataRows.length; i++) {
+      const row = dataRows[i];
+      const rowNum = i + 2; // 1-indexed, accounting for header
+
+      const title = get(row, "title");
+      if (!title) { errors.push({ row: rowNum, message: "title is required" }); continue; }
+
+      const type = get(row, "type") || "post";
+      const validTypes = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
+      if (!validTypes.includes(type)) {
+        errors.push({ row: rowNum, message: `invalid type "${type}" — must be one of ${validTypes.join(", ")}` });
+        continue;
+      }
+
+      const status = get(row, "status") || "draft";
+      const validStatuses = ["draft", "published", "archived", "scheduled"];
+      if (!validStatuses.includes(status)) {
+        errors.push({ row: rowNum, message: `invalid status "${status}" — must be one of ${validStatuses.join(", ")}` });
+        continue;
+      }
+
+      const existingId = get(row, "id");
+      const body = get(row, "body");
+      const author = get(row, "author");
+      const excerpt = get(row, "excerpt");
+      const tags = get(row, "tags");
+      const categoryId = get(row, "categoryid") || get(row, "categoryId") || null;
+      const coverImageUrl = get(row, "coverimageurl") || get(row, "coverImageUrl") || null;
+      const metaTitle = get(row, "metatitle") || get(row, "metaTitle") || "";
+      const metaDescription = get(row, "metadescription") || get(row, "metaDescription") || "";
+      const ogImageUrl = get(row, "ogimageurl") || get(row, "ogImageUrl") || "";
+      const canonicalUrl = get(row, "canonicalurl") || get(row, "canonicalUrl") || "";
+      const isFeaturedRaw = get(row, "isfeatured") || get(row, "isFeatured") || "";
+      const isFeatured = isFeaturedRaw.toLowerCase() === "true";
+      const sortOrderRaw = get(row, "sortorder") || get(row, "sortOrder") || "0";
+      const sortOrder = parseInt(sortOrderRaw, 10) || 0;
+
+      try {
+        if (existingId) {
+          const [existing] = await db
+            .select({ id: cmsContentTable.id })
+            .from(cmsContentTable)
+            .where(eq(cmsContentTable.id, existingId));
+
+          if (existing) {
+            await db.update(cmsContentTable).set({
+              title, type: type as any, status: status as any, body, author, excerpt,
+              tags, categoryId: categoryId || null, coverImageUrl: coverImageUrl || null,
+              metaTitle, metaDescription, ogImageUrl, canonicalUrl,
+              isFeatured, sortOrder, slug: slugify(title), updatedAt: new Date(),
+            }).where(eq(cmsContentTable.id, existingId));
+            updated++;
+            continue;
+          }
+        }
+
+        await db.insert(cmsContentTable).values({
+          type: type as any, title, slug: slugify(title), body, author, excerpt,
+          tags, categoryId: categoryId || null, coverImageUrl: coverImageUrl || null,
+          metaTitle, metaDescription, ogImageUrl, canonicalUrl,
+          isFeatured, sortOrder, status: status as any,
+          publishedAt: status === "published" ? new Date() : null,
+        });
+        created++;
+      } catch (rowErr) {
+        console.error(`CMS import row ${rowNum}:`, rowErr);
+        errors.push({ row: rowNum, message: "Database error — check that categoryId exists if provided" });
+      }
+    }
+
+    res.json({ created, updated, errors });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Import failed" });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // CONTENT — BULK ACTIONS  (must be before /:id)
 // ═══════════════════════════════════════════════════════════════════════════════
 
