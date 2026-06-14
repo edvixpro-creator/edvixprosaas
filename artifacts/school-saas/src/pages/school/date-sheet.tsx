@@ -137,7 +137,8 @@ export default function DateSheetPage() {
   const [classPickerOpen, setClassPickerOpen] = useState(false);
 
   // ── auto-schedule form
-  const [autoForm, setAutoForm] = useState({ classId: "", dateFrom: "", dateTo: "", startTime: "09:00", duration: "90" });
+  const [autoForm, setAutoForm] = useState({ classIds: [] as string[], dateFrom: "", dateTo: "", startTime: "09:00", duration: "90" });
+  const [autoClassPickerOpen, setAutoClassPickerOpen] = useState(false);
 
   // ── filters
   const [search, setSearch] = useState("");
@@ -403,10 +404,9 @@ export default function DateSheetPage() {
   }
 
   async function handleAutoSchedule() {
-    if (!autoForm.classId || !autoForm.dateFrom || !autoForm.dateTo) {
-      toast({ title: "Class and date range are required", variant: "destructive" }); return;
+    if (!autoForm.classIds.length || !autoForm.dateFrom || !autoForm.dateTo) {
+      toast({ title: "Select at least one class and a date range", variant: "destructive" }); return;
     }
-    const cls = classes.find((c) => c.id === autoForm.classId);
     const startMins = timeToMins(autoForm.startTime);
     const dur = parseInt(autoForm.duration) || 90;
     const allSubjects = subjects.filter(() => true);
@@ -421,23 +421,26 @@ export default function DateSheetPage() {
     if (!days.length || !allSubjects.length) {
       toast({ title: "No working days or subjects found", variant: "destructive" }); return;
     }
-    const toCreate = days.slice(0, allSubjects.length).map((date, i) => ({
-      examName: `Auto-Scheduled Exam`,
-      examId: null, classId: autoForm.classId, className: cls?.name ?? null,
-      sectionId: null, sectionName: null,
-      subjectId: allSubjects[i].id, subjectName: allSubjects[i].name,
-      examDate: date,
-      startTime: minsToTime(startMins),
-      endTime: minsToTime(startMins + dur),
-      duration: dur, venue: null, notes: "Auto-generated (draft)", status: "draft" as const,
-    }));
+    const toCreate = autoForm.classIds.flatMap((cid) => {
+      const cls = classes.find((c) => c.id === cid);
+      return days.slice(0, allSubjects.length).map((date, i) => ({
+        examName: `Auto-Scheduled Exam`,
+        examId: null, classId: cid, className: cls?.name ?? null,
+        sectionId: null, sectionName: null,
+        subjectId: allSubjects[i].id, subjectName: allSubjects[i].name,
+        examDate: date,
+        startTime: minsToTime(startMins),
+        endTime: minsToTime(startMins + dur),
+        duration: dur, venue: null, notes: "Auto-generated (draft)", status: "draft" as const,
+      }));
+    });
     try {
       for (const payload of toCreate) {
         await create.mutateAsync({ data: payload as never });
       }
       invalidate();
       setAutoOpen(false);
-      toast({ title: `${toCreate.length} exam slots auto-scheduled as drafts` });
+      toast({ title: `${toCreate.length} exam slots auto-scheduled as drafts (${autoForm.classIds.length} class${autoForm.classIds.length > 1 ? "es" : ""})` });
     } catch {
       toast({ title: "Auto-schedule failed", variant: "destructive" });
     }
@@ -494,7 +497,7 @@ export default function DateSheetPage() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => { setAutoForm({ classIds: [], dateFrom: "", dateTo: "", startTime: "09:00", duration: "90" }); setAutoClassPickerOpen(false); setAutoOpen(true); }}>
             <Zap size={14} className="mr-1 text-yellow-500" /> Auto-Schedule
           </Button>
           <Button variant="outline" size="sm" onClick={handlePrint}>
@@ -1089,22 +1092,60 @@ export default function DateSheetPage() {
       </Dialog>
 
       {/* ── Auto-Schedule Dialog ─────────────────────────────────────────────── */}
-      <Dialog open={autoOpen} onOpenChange={setAutoOpen}>
+      <Dialog open={autoOpen} onOpenChange={(v) => { setAutoOpen(v); if (!v) setAutoClassPickerOpen(false); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Zap size={16} className="text-yellow-500" /> Auto-Schedule</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 text-sm">
-            <p className="text-muted-foreground">Automatically generate one exam slot per subject across working days in the selected range.</p>
+            <p className="text-muted-foreground">Automatically generate one exam slot per subject per class across working days in the selected range.</p>
             <div className="space-y-1">
-              <Label>Class <span className="text-red-500">*</span></Label>
-              <Select value={autoForm.classId || "_none_"} onValueChange={(v) => setAutoForm((f) => ({ ...f, classId: v === "_none_" ? "" : v }))}>
-                <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="_none_">Select class</SelectItem>
-                  {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Label>Classes <span className="text-red-500">*</span></Label>
+              <div className="relative">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
+                  onClick={() => setAutoClassPickerOpen((o) => !o)}
+                >
+                  {autoForm.classIds.length === 0
+                    ? <span className="text-muted-foreground">Select classes…</span>
+                    : <span>{autoForm.classIds.length} class{autoForm.classIds.length > 1 ? "es" : ""} selected</span>}
+                  <ChevronDown size={14} className={`transition-transform ${autoClassPickerOpen ? "rotate-180" : ""}`} />
+                </button>
+                {autoClassPickerOpen && (
+                  <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg max-h-48 overflow-y-auto">
+                    {classes.map((c) => (
+                      <label key={c.id} className="flex items-center gap-2 px-3 py-2 hover:bg-accent cursor-pointer text-sm">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-gray-300"
+                          checked={autoForm.classIds.includes(c.id)}
+                          onChange={(e) => setAutoForm((f) => ({
+                            ...f,
+                            classIds: e.target.checked
+                              ? [...f.classIds, c.id]
+                              : f.classIds.filter((id) => id !== c.id),
+                          }))}
+                        />
+                        {c.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {autoForm.classIds.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {autoForm.classIds.map((id) => {
+                    const cls = classes.find((c) => c.id === id);
+                    return (
+                      <span key={id} className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                        {cls?.name ?? id}
+                        <button type="button" onClick={() => setAutoForm((f) => ({ ...f, classIds: f.classIds.filter((x) => x !== id) }))} className="hover:text-destructive">×</button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
