@@ -127,6 +127,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
     mutation: {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
         onClose();
         toast({ title: "Exam updated" });
       },
