@@ -74,6 +74,7 @@ export default function ClassesPage() {
   const [editingClass, setEditingClass] = useState<(typeof filtered)[0] | null>(null);
   const [form, setForm] = useState<ClassFormData>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
@@ -100,6 +101,7 @@ export default function ClassesPage() {
     setEditingId(null);
     setEditingClass(null);
     setForm(EMPTY_FORM);
+    setSaveError(null);
     setDialogOpen(true);
   }
 
@@ -112,12 +114,14 @@ export default function ClassesPage() {
       fee: c.fee > 0 ? String(c.fee) : "",
       examMarkingSystem: c.examMarkingSystem ?? "grade_based",
     });
+    setSaveError(null);
     setDialogOpen(true);
   }
 
   async function handleSave() {
     if (!form.name.trim()) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const payload = {
         name: form.name.trim(),
@@ -132,6 +136,9 @@ export default function ClassesPage() {
       }
       await queryClient.invalidateQueries({ queryKey: getListClassesQueryKey() });
       setDialogOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save class. Please try again.";
+      setSaveError(msg);
     } finally {
       setSaving(false);
     }
@@ -385,7 +392,13 @@ export default function ClassesPage() {
             </div>
           )}
 
-          <div className="flex justify-end gap-3 pt-4">
+          {saveError && (
+            <div className="rounded-md bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+              {saveError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2">
             <Button variant="ghost" onClick={() => setDialogOpen(false)} className="text-blue-600">
               Close
             </Button>

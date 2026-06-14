@@ -191,7 +191,11 @@ router.post("/classes", async (req, res): Promise<void> => {
       gradeLevel: b.gradeLevel ?? null,
       section: b.section ?? null,
       classTeacherId: b.classTeacherId ?? null,
+      inchargeId: b.inchargeId ?? null,
       academicYear: b.academicYear ?? null,
+      fee: b.fee ?? 0,
+      examMarkingSystem: b.examMarkingSystem ?? null,
+      sequence: b.sequence ?? null,
     })
     .returning();
   res
@@ -229,7 +233,11 @@ router.patch("/classes/:classId", async (req, res): Promise<void> => {
       gradeLevel: b.gradeLevel ?? null,
       section: b.section ?? null,
       classTeacherId: b.classTeacherId ?? null,
+      inchargeId: b.inchargeId ?? null,
       academicYear: b.academicYear ?? null,
+      fee: b.fee ?? 0,
+      examMarkingSystem: b.examMarkingSystem ?? null,
+      sequence: b.sequence ?? null,
     })
     .where(
       and(
