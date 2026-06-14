@@ -13,6 +13,8 @@ import {
   getListSectionsQueryKey,
   useListExams,
   getListExamsQueryKey,
+  useListTerms,
+  getListTermsQueryKey,
 } from "@workspace/api-client-react";
 import type { DateSheetEntry } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -135,10 +137,14 @@ export default function DateSheetPage() {
 
   // ── filters
   const [search, setSearch] = useState("");
+  const [filterTerm, setFilterTerm] = useState("_all_");
   const [filterClass, setFilterClass] = useState("_all_");
   const [filterStatus, setFilterStatus] = useState("_all_");
   const [filterDateFrom, setFilterDateFrom] = useState("");
   const [filterDateTo, setFilterDateTo] = useState("");
+
+  // ── form-level term filter (filters exam dropdown in dialog)
+  const [formTerm, setFormTerm] = useState("_all_");
 
   // ── view state
   const [activeTab, setActiveTab] = useState("schedule");
@@ -156,6 +162,7 @@ export default function DateSheetPage() {
   const { data: subjects = [] } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
   const { data: sections = [] } = useListSections(undefined, { query: { queryKey: getListSectionsQueryKey() } });
   const { data: exams = [] } = useListExams({}, { query: { queryKey: getListExamsQueryKey() } });
+  const { data: terms = [] } = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
 
   const create = useCreateDateSheetEntry();
   const update = useUpdateDateSheetEntry();
@@ -168,19 +175,30 @@ export default function DateSheetPage() {
   // ── conflicts
   const conflictIds = useMemo(() => findConflicts(entries), [entries]);
 
+  // ── exams filtered by term (for form dialog dropdown)
+  const termFilteredExams = useMemo(() =>
+    formTerm === "_all_" ? exams : exams.filter((e) => (e as any).termId === formTerm),
+    [exams, formTerm]
+  );
+
   // ── filtered entries
   const filtered = useMemo(() => {
+    // build a set of examIds that belong to selected term
+    const termExamIds = filterTerm === "_all_"
+      ? null
+      : new Set(exams.filter((e) => (e as any).termId === filterTerm).map((e) => e.id));
     return entries.filter((e) => {
       if (search && !e.examName.toLowerCase().includes(search.toLowerCase()) &&
         !(e.className ?? "").toLowerCase().includes(search.toLowerCase()) &&
         !(e.subjectName ?? "").toLowerCase().includes(search.toLowerCase())) return false;
+      if (termExamIds !== null && (!e.examId || !termExamIds.has(e.examId))) return false;
       if (filterClass !== "_all_" && e.classId !== filterClass) return false;
       if (filterStatus !== "_all_" && (e.status ?? "draft") !== filterStatus) return false;
       if (filterDateFrom && e.examDate < filterDateFrom) return false;
       if (filterDateTo && e.examDate > filterDateTo) return false;
       return true;
     });
-  }, [entries, search, filterClass, filterStatus, filterDateFrom, filterDateTo]);
+  }, [entries, exams, search, filterTerm, filterClass, filterStatus, filterDateFrom, filterDateTo]);
 
   // ── stats
   const stats = useMemo(() => ({
@@ -222,6 +240,7 @@ export default function DateSheetPage() {
   function openNew() {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setFormTerm("_all_");
     setOpen(true);
   }
   function openEdit(e: DSEntry) {
@@ -507,6 +526,13 @@ export default function DateSheetPage() {
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-64 h-8 text-sm"
         />
+        <Select value={filterTerm} onValueChange={setFilterTerm}>
+          <SelectTrigger className="w-40 h-8 text-sm"><SelectValue placeholder="All Terms" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all_">All Terms</SelectItem>
+            {terms.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Select value={filterClass} onValueChange={setFilterClass}>
           <SelectTrigger className="w-40 h-8 text-sm"><SelectValue placeholder="All Classes" /></SelectTrigger>
           <SelectContent>
@@ -524,9 +550,9 @@ export default function DateSheetPage() {
         </Select>
         <Input type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} className="w-36 h-8 text-sm" placeholder="From date" />
         <Input type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} className="w-36 h-8 text-sm" placeholder="To date" />
-        {(search || filterClass !== "_all_" || filterStatus !== "_all_" || filterDateFrom || filterDateTo) && (
+        {(search || filterTerm !== "_all_" || filterClass !== "_all_" || filterStatus !== "_all_" || filterDateFrom || filterDateTo) && (
           <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => {
-            setSearch(""); setFilterClass("_all_"); setFilterStatus("_all_"); setFilterDateFrom(""); setFilterDateTo("");
+            setSearch(""); setFilterTerm("_all_"); setFilterClass("_all_"); setFilterStatus("_all_"); setFilterDateFrom(""); setFilterDateTo("");
           }}>Clear filters</Button>
         )}
       </div>
@@ -793,6 +819,17 @@ export default function DateSheetPage() {
             <DialogTitle>{editing ? "Edit Date Sheet Entry" : "Add Date Sheet Entry"}</DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
+            {/* Term filter for exam dropdown */}
+            <div className="col-span-2 space-y-1">
+              <Label>Term</Label>
+              <Select value={formTerm} onValueChange={setFormTerm}>
+                <SelectTrigger><SelectValue placeholder="All Terms" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_all_">All Terms</SelectItem>
+                  {terms.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             {/* Exam selector */}
             <div className="col-span-2 space-y-1">
               <Label>Examination <span className="text-muted-foreground text-xs">(from Examination module)</span></Label>
@@ -800,7 +837,7 @@ export default function DateSheetPage() {
                 <SelectTrigger><SelectValue placeholder="Select an exam (optional)" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="_none_">— Manual entry —</SelectItem>
-                  {exams.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
+                  {termFilteredExams.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
