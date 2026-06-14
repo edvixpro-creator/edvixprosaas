@@ -2397,14 +2397,31 @@ export default function CMSPage() {
         onProceed={handleMappingProceed}
         onCancel={() => setCsvMappingOpen(false)}
       />
-      {/* Import Progress Dialog — shown while import is in flight */}
-      <Dialog open={importProgress !== null} onOpenChange={() => {}}>
+      {/* Import Progress Dialog — shown as soon as import kicks off */}
+      <Dialog open={importing || importProgress !== null} onOpenChange={() => {}}>
         <DialogContent className="max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Upload size={16} className="text-[#1e3a5f]" /> Importing CSV…
             </DialogTitle>
           </DialogHeader>
+
+          {/* ── Indeterminate phase: file read + HTTP request before first SSE event ── */}
+          {importing && !importProgress && (
+            <div className="space-y-3 py-1">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Preparing import…</span>
+                </div>
+                <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                  <div className="h-full rounded-full bg-[#1e3a5f] animate-[indeterminate_1.4s_ease-in-out_infinite]" style={{ width: "40%" }} />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Reading file and connecting to server…</p>
+            </div>
+          )}
+
+          {/* ── Determinate phase: SSE events are flowing ── */}
           {importProgress && (
             <div className="space-y-4 py-1">
               {/* Progress bar */}
