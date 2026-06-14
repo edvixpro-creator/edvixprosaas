@@ -1,4 +1,6 @@
 import { Router } from "express";
+import busboy from "busboy";
+import { Readable } from "stream";
 import { db } from "@workspace/db";
 import {
   cmsContentTable,
@@ -33,17 +35,9 @@ function csvRow(values: unknown[]): string {
 }
 
 // ─── Public CMS Router (registered before requireAuth) ───────────────────────
-// GET /cms/content/:id — unified public+owner handler at the canonical path.
-//   Published items: served to everyone, viewCount incremented.
-//   Non-published items: served only to authenticated platform owners (inline auth
-//   check via getAuth), so the owner CMS UI can preview drafts without a separate path.
-// GET /public/cms/content[/:id] — additional explicit public-only endpoints for
-//   external consumers (landing page, portals) that must never see unpublished content.
 const publicCmsRouter = Router();
 
-// GET /cms/content/import-template — must be before /:id to avoid wildcard capture
 publicCmsRouter.get("/cms/content/import-template", async (req, res): Promise<void> => {
-  // Require authenticated platform owner (inline check, same pattern as /:id)
   const auth = getAuth(req);
   if (!auth?.userId) { res.status(401).json({ error: "Unauthorized" }); return; }
   const [dbUser] = await db
@@ -53,22 +47,9 @@ publicCmsRouter.get("/cms/content/import-template", async (req, res): Promise<vo
   if (!dbUser?.isPlatformOwner) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const example = [
-    "",                                  // id — leave blank to create new; fill in to update existing
-    "post",                              // type — post | article | announcement | testimonial | page | faq | nav
-    "My First Post",                     // title
-    "draft",                             // status — draft | published | archived | scheduled
-    "Jane Smith",                        // author
-    "A short summary of the content.",   // excerpt
-    "Full body text goes here.",         // body
-    "education,tips",                    // tags — comma-separated
-    "",                                  // categoryId — UUID of an existing category (optional)
-    "",                                  // coverImageUrl — https://... (optional)
-    "",                                  // metaTitle (optional, defaults to title)
-    "",                                  // metaDescription (optional)
-    "",                                  // ogImageUrl (optional)
-    "",                                  // canonicalUrl (optional)
-    "false",                             // isFeatured — true | false
-    "0",                                 // sortOrder — integer
+    "", "post", "My First Post", "draft", "Jane Smith",
+    "A short summary of the content.", "Full body text goes here.",
+    "education,tips", "", "", "", "", "", "", "false", "0",
   ];
   const lines = [csvRow(CSV_HEADERS), csvRow(example)];
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -78,80 +59,39 @@ publicCmsRouter.get("/cms/content/import-template", async (req, res): Promise<vo
 
 publicCmsRouter.get("/cms/content/:id", async (req, res): Promise<void> => {
   try {
-    const [row] = await db
-      .select()
-      .from(cmsContentTable)
-      .where(eq(cmsContentTable.id, req.params.id));
+    const [row] = await db.select().from(cmsContentTable).where(eq(cmsContentTable.id, req.params.id));
     if (!row) { res.status(404).json({ error: "Not found" }); return; }
-
     if (row.status === "published") {
-      // Public access — increment view count (fire-and-forget) and return
-      db.update(cmsContentTable)
-        .set({ viewCount: sql`${cmsContentTable.viewCount} + 1` })
-        .where(eq(cmsContentTable.id, req.params.id))
-        .catch(() => {});
+      db.update(cmsContentTable).set({ viewCount: sql`${cmsContentTable.viewCount} + 1` }).where(eq(cmsContentTable.id, req.params.id)).catch(() => {});
       res.json(serialize(row));
       return;
     }
-
-    // Non-published: require platform-owner authentication (inline check)
     const auth = getAuth(req);
-    if (!auth?.userId) {
-      // Intentionally 404 (not 403) to avoid leaking existence of non-published content
-      res.status(404).json({ error: "Not found" });
-      return;
-    }
-    const [dbUser] = await db
-      .select({ isPlatformOwner: usersTable.isPlatformOwner })
-      .from(usersTable)
-      .where(eq(usersTable.clerkUserId, auth.userId));
-    if (!dbUser?.isPlatformOwner) {
-      res.status(404).json({ error: "Not found" });
-      return;
-    }
-    // Owner can see any status item without viewCount increment
+    if (!auth?.userId) { res.status(404).json({ error: "Not found" }); return; }
+    const [dbUser] = await db.select({ isPlatformOwner: usersTable.isPlatformOwner }).from(usersTable).where(eq(usersTable.clerkUserId, auth.userId));
+    if (!dbUser?.isPlatformOwner) { res.status(404).json({ error: "Not found" }); return; }
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to fetch content" }); }
 });
 
-// List published content publicly (for landing page / portals)
 publicCmsRouter.get("/public/cms/content", async (req, res): Promise<void> => {
   try {
     const { type, q } = req.query as Record<string, string | undefined>;
-    const conditions: ReturnType<typeof eq>[] = [eq(cmsContentTable.status, "published")];
-    if (type && type !== "all") conditions.push(eq(cmsContentTable.type, type) as any);
-    if (q) conditions.push(ilike(cmsContentTable.title, `%${q}%`) as any);
-    const rows = await db
-      .select()
-      .from(cmsContentTable)
-      .where(and(...conditions))
-      .orderBy(desc(cmsContentTable.publishedAt));
+    const conditions: any[] = [eq(cmsContentTable.status, "published")];
+    if (type && type !== "all") conditions.push(eq(cmsContentTable.type, type));
+    if (q) conditions.push(ilike(cmsContentTable.title, `%${q}%`));
+    const rows = await db.select().from(cmsContentTable).where(and(...conditions)).orderBy(desc(cmsContentTable.publishedAt));
     res.json(rows.map(serialize));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to list content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to list content" }); }
 });
 
 publicCmsRouter.get("/public/cms/content/:id", async (req, res): Promise<void> => {
   try {
-    const [row] = await db
-      .select()
-      .from(cmsContentTable)
-      .where(and(eq(cmsContentTable.id, req.params.id), eq(cmsContentTable.status, "published")));
+    const [row] = await db.select().from(cmsContentTable).where(and(eq(cmsContentTable.id, req.params.id), eq(cmsContentTable.status, "published")));
     if (!row) { res.status(404).json({ error: "Not found" }); return; }
-    db.update(cmsContentTable)
-      .set({ viewCount: sql`${cmsContentTable.viewCount} + 1` })
-      .where(eq(cmsContentTable.id, req.params.id))
-      .catch(() => {});
+    db.update(cmsContentTable).set({ viewCount: sql`${cmsContentTable.viewCount} + 1` }).where(eq(cmsContentTable.id, req.params.id)).catch(() => {});
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to fetch content" }); }
 });
 
 export { publicCmsRouter };
@@ -159,293 +99,143 @@ export { publicCmsRouter };
 const router = Router();
 
 function slugify(str: string) {
-  return str
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 100);
+  return str.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100);
 }
 
 function serialize(row: typeof cmsContentTable.$inferSelect) {
   return {
-    id: row.id,
-    type: row.type,
-    title: row.title,
-    slug: row.slug,
-    body: row.body,
-    excerpt: row.excerpt ?? "",
-    status: row.status,
-    author: row.author ?? "",
-    tags: row.tags ?? "",
-    coverImageUrl: row.coverImageUrl ?? null,
-    publishedAt: row.publishedAt ?? null,
-    metaTitle: row.metaTitle ?? "",
-    metaDescription: row.metaDescription ?? "",
-    ogImageUrl: row.ogImageUrl ?? "",
-    canonicalUrl: row.canonicalUrl ?? "",
-    isFeatured: row.isFeatured,
-    scheduledAt: row.scheduledAt ?? null,
-    sortOrder: row.sortOrder,
-    viewCount: row.viewCount,
-    categoryId: row.categoryId ?? null,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    id: row.id, type: row.type, title: row.title, slug: row.slug, body: row.body,
+    excerpt: row.excerpt ?? "", status: row.status, author: row.author ?? "",
+    tags: row.tags ?? "", coverImageUrl: row.coverImageUrl ?? null,
+    publishedAt: row.publishedAt ?? null, metaTitle: row.metaTitle ?? "",
+    metaDescription: row.metaDescription ?? "", ogImageUrl: row.ogImageUrl ?? "",
+    canonicalUrl: row.canonicalUrl ?? "", isFeatured: row.isFeatured,
+    scheduledAt: row.scheduledAt ?? null, sortOrder: row.sortOrder,
+    viewCount: row.viewCount, categoryId: row.categoryId ?? null,
+    createdAt: row.createdAt, updatedAt: row.updatedAt,
   };
 }
 
-// ── Scheduler: auto-publish scheduled items ──────────────────────────────────
 setInterval(async () => {
   try {
-    await db
-      .update(cmsContentTable)
-      .set({ status: "published", publishedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(
-          eq(cmsContentTable.status, "scheduled"),
-          sql`${cmsContentTable.scheduledAt} <= now()`
-        )
-      );
-  } catch (err) {
-    console.error("[CMS scheduler]", err);
-  }
+    await db.update(cmsContentTable).set({ status: "published", publishedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(cmsContentTable.status, "scheduled"), sql`${cmsContentTable.scheduledAt} <= now()`));
+  } catch (err) { console.error("[CMS scheduler]", err); }
 }, 60_000);
 
-// ═══════════════════════════════════════════════════════════════════════════════
 // CATEGORIES
-// ═══════════════════════════════════════════════════════════════════════════════
-
 router.get("/cms/categories", requireAuth, requirePlatformOwner, async (_req, res): Promise<void> => {
-  try {
-    const rows = await db.select().from(cmsCategoriesTable).orderBy(cmsCategoriesTable.name);
-    res.json(rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to list categories" });
-  }
+  try { res.json(await db.select().from(cmsCategoriesTable).orderBy(cmsCategoriesTable.name)); }
+  catch (err) { res.status(500).json({ error: "Failed to list categories" }); }
 });
 
 router.post("/cms/categories", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { name, description } = req.body ?? {};
     if (!name?.trim()) { res.status(400).json({ error: "name is required" }); return; }
-    const slug = slugify(name);
-    const [row] = await db
-      .insert(cmsCategoriesTable)
-      .values({ name: name.trim(), slug, description })
-      .returning();
+    const [row] = await db.insert(cmsCategoriesTable).values({ name: name.trim(), slug: slugify(name), description }).returning();
     res.status(201).json(row);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to create category" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to create category" }); }
 });
 
 router.delete("/cms/categories/:id", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
-  try {
-    await db.delete(cmsCategoriesTable).where(eq(cmsCategoriesTable.id, req.params.id));
-    res.json({ ok: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to delete category" });
-  }
+  try { await db.delete(cmsCategoriesTable).where(eq(cmsCategoriesTable.id, req.params.id)); res.json({ ok: true }); }
+  catch (err) { res.status(500).json({ error: "Failed to delete category" }); }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// MEDIA LIBRARY
-// ═══════════════════════════════════════════════════════════════════════════════
-
+// MEDIA
 router.get("/cms/media", requireAuth, requirePlatformOwner, async (_req, res): Promise<void> => {
-  try {
-    const rows = await db.select().from(cmsMediaTable).orderBy(desc(cmsMediaTable.createdAt));
-    res.json(rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to list media" });
-  }
+  try { res.json(await db.select().from(cmsMediaTable).orderBy(desc(cmsMediaTable.createdAt))); }
+  catch (err) { res.status(500).json({ error: "Failed to list media" }); }
 });
 
 router.post("/cms/media", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { title, url, mimeType } = req.body ?? {};
     if (!url?.trim()) { res.status(400).json({ error: "url is required" }); return; }
-    const [row] = await db
-      .insert(cmsMediaTable)
-      .values({ title: title?.trim() || url, url: url.trim(), mimeType })
-      .returning();
+    const [row] = await db.insert(cmsMediaTable).values({ title: title?.trim() || url, url: url.trim(), mimeType }).returning();
     res.status(201).json(row);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to add media" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to add media" }); }
 });
 
 router.delete("/cms/media/:id", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
-  try {
-    await db.delete(cmsMediaTable).where(eq(cmsMediaTable.id, req.params.id));
-    res.json({ ok: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to delete media" });
-  }
+  try { await db.delete(cmsMediaTable).where(eq(cmsMediaTable.id, req.params.id)); res.json({ ok: true }); }
+  catch (err) { res.status(500).json({ error: "Failed to delete media" }); }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONTENT — REVISIONS  (must be before /:id routes)
-// ═══════════════════════════════════════════════════════════════════════════════
-
+// REVISIONS
 router.get("/cms/content/:id/revisions", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
-  try {
-    const rows = await db
-      .select()
-      .from(cmsRevisionsTable)
-      .where(eq(cmsRevisionsTable.contentId, req.params.id))
-      .orderBy(desc(cmsRevisionsTable.createdAt));
-    res.json(rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to list revisions" });
-  }
+  try { res.json(await db.select().from(cmsRevisionsTable).where(eq(cmsRevisionsTable.contentId, req.params.id)).orderBy(desc(cmsRevisionsTable.createdAt))); }
+  catch (err) { res.status(500).json({ error: "Failed to list revisions" }); }
 });
 
 router.post("/cms/content/:id/revisions/restore/:revisionId", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
-    // Verify revision belongs to this content item (prevents cross-content restore)
-    const [revision] = await db
-      .select()
-      .from(cmsRevisionsTable)
-      .where(and(eq(cmsRevisionsTable.id, req.params.revisionId), eq(cmsRevisionsTable.contentId, req.params.id)));
+    const [revision] = await db.select().from(cmsRevisionsTable).where(and(eq(cmsRevisionsTable.id, req.params.revisionId), eq(cmsRevisionsTable.contentId, req.params.id)));
     if (!revision) { res.status(404).json({ error: "Revision not found" }); return; }
-    const snapshot = JSON.parse(revision.snapshot);
-    const [row] = await db
-      .update(cmsContentTable)
-      .set({ ...snapshot, updatedAt: new Date() })
-      .where(eq(cmsContentTable.id, req.params.id))
-      .returning();
+    const [row] = await db.update(cmsContentTable).set({ ...JSON.parse(revision.snapshot), updatedAt: new Date() }).where(eq(cmsContentTable.id, req.params.id)).returning();
     if (!row) { res.status(404).json({ error: "Content not found" }); return; }
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to restore revision" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to restore revision" }); }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONTENT — SCHEDULE  (must be before /:id)
-// ═══════════════════════════════════════════════════════════════════════════════
-
+// SCHEDULE
 router.post("/cms/content/:id/schedule", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { scheduledAt } = req.body ?? {};
     if (!scheduledAt) { res.status(400).json({ error: "scheduledAt is required" }); return; }
-    const [row] = await db
-      .update(cmsContentTable)
-      .set({ status: "scheduled", scheduledAt: new Date(scheduledAt), updatedAt: new Date() })
-      .where(eq(cmsContentTable.id, req.params.id))
-      .returning();
+    const [row] = await db.update(cmsContentTable).set({ status: "scheduled", scheduledAt: new Date(scheduledAt), updatedAt: new Date() }).where(eq(cmsContentTable.id, req.params.id)).returning();
     if (!row) { res.status(404).json({ error: "Not found" }); return; }
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to schedule content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to schedule content" }); }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONTENT — IMPORT / EXPORT  (must be before /:id)
-// ═══════════════════════════════════════════════════════════════════════════════
-
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let col = "";
-  let row: string[] = [];
-  let inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') { col += '"'; i++; }
-        else { inQuotes = false; }
+// IMPORT / EXPORT
+async function* parseCsvStream(stream: Readable): AsyncGenerator<string[]> {
+  let col = ""; let row: string[] = []; let inQuotes = false; let prevCharWasCR = false;
+  for await (const rawChunk of stream) {
+    const text = (rawChunk as Buffer).toString("utf8");
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (i + 1 < text.length && text[i + 1] === '"') { col += '"'; i++; }
+          else { inQuotes = false; }
+        } else { col += ch; }
+        prevCharWasCR = false;
       } else {
-        col += ch;
-      }
-    } else {
-      if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ",") {
-        row.push(col); col = "";
-      } else if (ch === "\n" || ch === "\r") {
-        if (ch === "\r" && text[i + 1] === "\n") i++;
-        row.push(col); col = "";
-        rows.push(row); row = [];
-      } else {
-        col += ch;
+        if (ch === '"') { inQuotes = true; prevCharWasCR = false; }
+        else if (ch === ",") { row.push(col); col = ""; prevCharWasCR = false; }
+        else if (ch === "\r") { row.push(col); col = ""; if (row.some((c) => c !== "")) yield row; row = []; prevCharWasCR = true; }
+        else if (ch === "\n") {
+          if (!prevCharWasCR) { row.push(col); col = ""; if (row.some((c) => c !== "")) yield row; row = []; }
+          prevCharWasCR = false;
+        } else { col += ch; prevCharWasCR = false; }
       }
     }
   }
-  row.push(col);
-  if (row.some((c) => c !== "")) rows.push(row);
-  return rows;
+  row.push(col); if (row.some((c) => c !== "")) yield row;
 }
 
-// GET /cms/content/export — download all (or filtered) content as CSV
 router.get("/cms/content/export", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { type, status, q } = req.query as Record<string, string | undefined>;
     const conditions = [];
     if (type && type !== "all") conditions.push(eq(cmsContentTable.type, type));
     if (status && status !== "all") conditions.push(eq(cmsContentTable.status, status));
-    if (q) {
-      conditions.push(
-        or(
-          ilike(cmsContentTable.title, `%${q}%`),
-          ilike(cmsContentTable.body, `%${q}%`),
-          ilike(cmsContentTable.tags, `%${q}%`)
-        )!
-      );
-    }
-    const rows = await db
-      .select()
-      .from(cmsContentTable)
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(cmsContentTable.updatedAt));
-
-    const lines: string[] = [csvRow(CSV_HEADERS)];
-    for (const row of rows) {
-      lines.push(csvRow([
-        row.id,
-        row.type,
-        row.title,
-        row.status,
-        row.author ?? "",
-        row.excerpt ?? "",
-        row.body ?? "",
-        row.tags ?? "",
-        row.categoryId ?? "",
-        row.coverImageUrl ?? "",
-        row.metaTitle ?? "",
-        row.metaDescription ?? "",
-        row.ogImageUrl ?? "",
-        row.canonicalUrl ?? "",
-        row.isFeatured ? "true" : "false",
-        String(row.sortOrder ?? 0),
-      ]));
-    }
-
+    if (q) conditions.push(or(ilike(cmsContentTable.title, `%${q}%`), ilike(cmsContentTable.body, `%${q}%`), ilike(cmsContentTable.tags, `%${q}%`))!);
+    const rows = await db.select().from(cmsContentTable).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(cmsContentTable.updatedAt));
+    const lines = [csvRow(CSV_HEADERS), ...rows.map(row => csvRow([row.id, row.type, row.title, row.status, row.author ?? "", row.excerpt ?? "", row.body ?? "", row.tags ?? "", row.categoryId ?? "", row.coverImageUrl ?? "", row.metaTitle ?? "", row.metaDescription ?? "", row.ogImageUrl ?? "", row.canonicalUrl ?? "", row.isFeatured ? "true" : "false", String(row.sortOrder ?? 0)]))];
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", 'attachment; filename="cms-export.csv"');
     res.send(lines.join("\n"));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Export failed" });
-  }
+  } catch (err) { res.status(500).json({ error: "Export failed" }); }
 });
 
-// POST /cms/content/import — bulk create/update from CSV (streams SSE progress)
-// ?duplicateStrategy=overwrite (default) | skip | always-create
 router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
-  const { csv } = req.body ?? {};
-  if (typeof csv !== "string" || !csv.trim()) {
-    res.status(400).json({ error: "csv string is required" });
+  const ct = req.headers["content-type"] ?? "";
+  if (!ct.includes("multipart/form-data")) {
+    res.status(400).json({ error: "Request must be multipart/form-data with a 'file' field" });
     return;
   }
 
@@ -457,94 +247,64 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
   }
   const duplicateStrategy = rawStrategy as "overwrite" | "skip" | "always-create";
 
-  const allRows = parseCsv(csv.trim());
-  if (allRows.length < 2) {
-    res.status(400).json({ error: "CSV must have a header row and at least one data row" });
-    return;
-  }
-
-  // Switch to SSE so the client gets row-level progress in real time
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders();
-
-  const send = (event: string, data: unknown) => {
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  };
-
-  // Track whether the client disconnected (cancel)
-  let cancelled = false;
-  req.on("close", () => { cancelled = true; });
+  const send = (event: string, data: unknown) => { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
+  let cancelled = false; req.on("close", () => { cancelled = true; });
 
   try {
-    const [headerRow, ...dataRows] = allRows;
-    const colIndex: Record<string, number> = {};
-    headerRow.forEach((h, i) => { colIndex[h.trim().toLowerCase()] = i; });
+    const fileStream = await new Promise<Readable>((resolve, reject) => {
+      const bb = busboy({ headers: req.headers, limits: { fileSize: 50 * 1024 * 1024 } });
+      let resolved = false;
+      bb.on("file", (_, file) => { resolved = true; resolve(file as unknown as Readable); });
+      bb.on("error", reject);
+      bb.on("close", () => { if (!resolved) reject(new Error("No 'file' field found")); });
+      req.pipe(bb);
+    });
 
-    const get = (row: string[], name: string) => {
-      const idx = colIndex[name];
-      return idx !== undefined ? (row[idx] ?? "").trim() : "";
-    };
-
-    const total = dataRows.length;
+    const VALID_TYPES = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
+    const VALID_STATUSES = ["draft", "published", "archived", "scheduled"];
+    const VALID_IS_FEATURED = ["true", "false", ""];
     const errors: { row: number; field?: string; message: string }[] = [];
     let created = 0;
     let updatedById = 0;
     let updatedBySlug = 0;
     let skipped = 0;
+    let dataRowCount = 0;
+    let headerRow: string[] | null = null;
+    const colIndex: Record<string, number> = {};
+    const get = (row: string[], name: string) => { const idx = colIndex[name]; return idx !== undefined ? (row[idx] ?? "").trim() : ""; };
 
-    const VALID_TYPES = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
-    const VALID_STATUSES = ["draft", "published", "archived", "scheduled"];
-    const VALID_IS_FEATURED = ["true", "false", ""];
+    send("start", { total: 0 });
 
-    send("start", { total });
-
-    for (let i = 0; i < dataRows.length; i++) {
-      // Exit early if client disconnected
+    for await (const row of parseCsvStream(fileStream)) {
       if (cancelled) {
-        send("cancelled", { current: i, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+        send("cancelled", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
         return;
       }
-      const row = dataRows[i];
-      const rowNum = i + 2; // 1-indexed, accounting for header
+      if (!headerRow) {
+        headerRow = row;
+        headerRow.forEach((h, i) => { colIndex[h.trim().toLowerCase()] = i; });
+        continue;
+      }
+      dataRowCount++;
+      const rowNum = dataRowCount + 1;
 
       // Collect all field-level errors for this row before skipping
       const rowErrors: { field?: string; message: string }[] = [];
 
       const title = get(row, "title");
-      if (!title) {
-        rowErrors.push({ field: "title", message: "title is required" });
-      }
-
-      const typeRaw = get(row, "type");
-      const type = typeRaw || "post";
-      if (typeRaw && !VALID_TYPES.includes(typeRaw)) {
-        rowErrors.push({
-          field: "type",
-          message: `"${typeRaw}" is not a valid type — must be one of: ${VALID_TYPES.join(", ")}`,
-        });
-      }
-
-      const statusRaw = get(row, "status");
-      const status = statusRaw || "draft";
-      if (statusRaw && !VALID_STATUSES.includes(statusRaw)) {
-        rowErrors.push({
-          field: "status",
-          message: `"${statusRaw}" is not a valid status — must be one of: ${VALID_STATUSES.join(", ")}`,
-        });
-      }
-
+      if (!title) rowErrors.push({ field: "title", message: "title is required" });
+      const typeRaw = get(row, "type"), type = typeRaw || "post";
+      if (typeRaw && !VALID_TYPES.includes(typeRaw)) rowErrors.push({ field: "type", message: `"${typeRaw}" invalid` });
+      const statusRaw = get(row, "status"), status = statusRaw || "draft";
+      if (statusRaw && !VALID_STATUSES.includes(statusRaw)) rowErrors.push({ field: "status", message: `"${statusRaw}" invalid` });
       const isFeaturedRaw = (get(row, "isfeatured") || get(row, "isFeatured") || "").toLowerCase();
-      if (!VALID_IS_FEATURED.includes(isFeaturedRaw)) {
-        rowErrors.push({
-          field: "isFeatured",
-          message: `"${isFeaturedRaw}" is not valid for isFeatured — must be "true" or "false"`,
-        });
-      }
+      if (!VALID_IS_FEATURED.includes(isFeaturedRaw)) rowErrors.push({ field: "isFeatured", message: `"${isFeaturedRaw}" invalid` });
       const isFeatured = isFeaturedRaw === "true";
-
       const sortOrderRaw = get(row, "sortorder") || get(row, "sortOrder") || "";
       const sortOrderNum = sortOrderRaw === "" ? 0 : parseInt(sortOrderRaw, 10);
       if (sortOrderRaw !== "" && (isNaN(sortOrderNum) || String(sortOrderNum) !== sortOrderRaw.trim())) {
@@ -559,7 +319,7 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
         for (const re of rowErrors) {
           errors.push({ row: rowNum, field: re.field, message: re.message });
         }
-        send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+        send("progress", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
         continue;
       }
 
@@ -586,15 +346,11 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
       try {
         // 1. Try match by explicit id first
         if (existingId) {
-          const [existing] = await db
-            .select({ id: cmsContentTable.id })
-            .from(cmsContentTable)
-            .where(eq(cmsContentTable.id, existingId));
-
+          const [existing] = await db.select({ id: cmsContentTable.id }).from(cmsContentTable).where(eq(cmsContentTable.id, existingId));
           if (existing) {
             await db.update(cmsContentTable).set(updatePayload).where(eq(cmsContentTable.id, existingId));
             updatedById++;
-            send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+            send("progress", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
             continue;
           }
         }
@@ -609,13 +365,13 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
           if (slugMatch) {
             if (duplicateStrategy === "skip") {
               skipped++;
-              send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+              send("progress", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
               continue;
             }
             // overwrite: update the matched row
             await db.update(cmsContentTable).set(updatePayload).where(eq(cmsContentTable.id, slugMatch.id));
             updatedBySlug++;
-            send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+            send("progress", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
             continue;
           }
         }
@@ -629,15 +385,19 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
           publishedAt: status === "published" ? new Date() : null,
         });
         created++;
-        send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+        send("progress", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
       } catch (rowErr) {
         console.error(`CMS import row ${rowNum}:`, rowErr);
         errors.push({ row: rowNum, field: "categoryId", message: "Database error — check that categoryId is a valid existing category UUID" });
-        send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+        send("progress", { current: dataRowCount, total: 0, created, updated: updatedById + updatedBySlug, skipped, errors });
       }
     }
 
-    send("done", { created, updatedById, updatedBySlug, skipped, errors });
+    if (dataRowCount === 0) {
+      send("error", { message: "CSV empty" });
+    } else {
+      send("done", { created, updatedById, updatedBySlug, skipped, errors, total: dataRowCount });
+    }
   } catch (err) {
     console.error(err);
     send("error", { message: "Import failed unexpectedly" });
@@ -646,57 +406,35 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
   }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONTENT — BULK ACTIONS  (must be before /:id)
-// ═══════════════════════════════════════════════════════════════════════════════
-
+// BULK ACTIONS
 router.post("/cms/content/bulk/publish", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { ids } = req.body ?? {};
     if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
-    for (const id of ids) {
-      await db.update(cmsContentTable).set({ status: "published", publishedAt: new Date(), updatedAt: new Date() }).where(eq(cmsContentTable.id, id));
-    }
+    for (const id of ids) await db.update(cmsContentTable).set({ status: "published", publishedAt: new Date(), updatedAt: new Date() }).where(eq(cmsContentTable.id, id));
     res.json({ ok: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Bulk publish failed" });
-  }
+  } catch (err) { res.status(500).json({ error: "Bulk publish failed" }); }
 });
 
 router.post("/cms/content/bulk/archive", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { ids } = req.body ?? {};
     if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
-    for (const id of ids) {
-      await db.update(cmsContentTable).set({ status: "archived", updatedAt: new Date() }).where(eq(cmsContentTable.id, id));
-    }
+    for (const id of ids) await db.update(cmsContentTable).set({ status: "archived", updatedAt: new Date() }).where(eq(cmsContentTable.id, id));
     res.json({ ok: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Bulk archive failed" });
-  }
+  } catch (err) { res.status(500).json({ error: "Bulk archive failed" }); }
 });
 
 router.post("/cms/content/bulk/delete", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { ids } = req.body ?? {};
     if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
-    for (const id of ids) {
-      await db.delete(cmsContentTable).where(eq(cmsContentTable.id, id));
-    }
+    for (const id of ids) await db.delete(cmsContentTable).where(eq(cmsContentTable.id, id));
     res.json({ ok: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Bulk delete failed" });
-  }
+  } catch (err) { res.status(500).json({ error: "Bulk delete failed" }); }
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONTENT — CRUD
-// ═══════════════════════════════════════════════════════════════════════════════
-
-// GET /cms/content — list with optional ?type=&status=&q=&sort=&categoryId=&featured=
+// CRUD
 router.get("/cms/content", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const { type, status, q, sort, categoryId, featured } = req.query as Record<string, string | undefined>;
@@ -705,108 +443,43 @@ router.get("/cms/content", requireAuth, requirePlatformOwner, async (req, res): 
     if (status && status !== "all") conditions.push(eq(cmsContentTable.status, status));
     if (categoryId && categoryId !== "all") conditions.push(eq(cmsContentTable.categoryId, categoryId));
     if (featured === "true") conditions.push(eq(cmsContentTable.isFeatured, true));
-    if (q) {
-      conditions.push(
-        or(
-          ilike(cmsContentTable.title, `%${q}%`),
-          ilike(cmsContentTable.body, `%${q}%`),
-          ilike(cmsContentTable.tags, `%${q}%`)
-        )!
-      );
-    }
-    const orderCol = sort === "views"
-      ? desc(cmsContentTable.viewCount)
-      : sort === "sort_order"
-      ? cmsContentTable.sortOrder
-      : sort === "title"
-      ? cmsContentTable.title
-      : desc(cmsContentTable.updatedAt);
-
-    const rows = await db
-      .select()
-      .from(cmsContentTable)
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(orderCol);
-
+    if (q) conditions.push(or(ilike(cmsContentTable.title, `%${q}%`), ilike(cmsContentTable.body, `%${q}%`), ilike(cmsContentTable.tags, `%${q}%`))!);
+    const orderCol = sort === "views" ? desc(cmsContentTable.viewCount) : sort === "sort_order" ? cmsContentTable.sortOrder : sort === "title" ? cmsContentTable.title : desc(cmsContentTable.updatedAt);
+    const rows = await db.select().from(cmsContentTable).where(conditions.length ? and(...conditions) : undefined).orderBy(orderCol);
     const serialized = rows.map(serialize);
     if (q) {
       const qLower = q.toLowerCase();
       for (const item of serialized) {
-        const body = (item.body || "").replace(/[#*`_~\[\]()>]/g, " ");
-        const lower = body.toLowerCase();
-        const idx = lower.indexOf(qLower);
+        const body = (item.body || "").replace(/[#*`_~\[\]()>]/g, " "), lower = body.toLowerCase(), idx = lower.indexOf(qLower);
         if (idx !== -1) {
-          const start = Math.max(0, idx - 60);
-          const end = Math.min(body.length, idx + q.length + 90);
+          const start = Math.max(0, idx - 60), end = Math.min(body.length, idx + q.length + 90);
           let snip = body.slice(start, end).replace(/\s+/g, " ").trim();
-          if (start > 0) snip = "…" + snip;
-          if (end < body.length) snip += "…";
-          (item as any).snippet = snip;
-          (item as any).snippetMatchStart = start > 0 ? 1 + 60 : idx;
-          (item as any).snippetQuery = q;
+          if (start > 0) snip = "…" + snip; if (end < body.length) snip += "…";
+          (item as any).snippet = snip; (item as any).snippetMatchStart = start > 0 ? 1 + 60 : idx; (item as any).snippetQuery = q;
         }
       }
     }
-
     res.json(serialized);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to list CMS content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to list CMS content" }); }
 });
 
-// POST /cms/content — create
 router.post("/cms/content", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
-    const {
-      type = "post", title, body = "", excerpt, author, tags, coverImageUrl,
-      metaTitle, metaDescription, ogImageUrl, canonicalUrl,
-      isFeatured, scheduledAt, sortOrder, categoryId,
-    } = req.body ?? {};
+    const { type = "post", title, body = "", excerpt, author, tags, coverImageUrl, metaTitle, metaDescription, ogImageUrl, canonicalUrl, isFeatured, scheduledAt, sortOrder, categoryId } = req.body ?? {};
     if (!title?.trim()) { res.status(400).json({ error: "title is required" }); return; }
-    const slug = slugify(title);
-    const status = scheduledAt ? "scheduled" : "draft";
-    const [row] = await db
-      .insert(cmsContentTable)
-      .values({
-        type, title: title.trim(), slug, body, excerpt, author, tags, coverImageUrl,
-        metaTitle, metaDescription, ogImageUrl, canonicalUrl,
-        isFeatured: isFeatured ?? false,
-        scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
-        sortOrder: sortOrder ?? 0,
-        categoryId: categoryId || null,
-        status,
-      })
-      .returning();
+    const slug = slugify(title), status = scheduledAt ? "scheduled" : "draft";
+    const [row] = await db.insert(cmsContentTable).values({ type, title: title.trim(), slug, body, excerpt, author, tags, coverImageUrl, metaTitle, metaDescription, ogImageUrl, canonicalUrl, isFeatured: isFeatured ?? false, scheduledAt: scheduledAt ? new Date(scheduledAt) : null, sortOrder: sortOrder ?? 0, categoryId: categoryId || null, status }).returning();
     res.status(201).json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to create content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to create content" }); }
 });
 
-// PATCH /cms/content/:id — update (auto-snapshots previous state as a revision)
 router.patch("/cms/content/:id", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
     const [existing] = await db.select().from(cmsContentTable).where(eq(cmsContentTable.id, req.params.id));
     if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-
-    // Snapshot previous state as revision
-    await db.insert(cmsRevisionsTable).values({
-      contentId: req.params.id,
-      snapshot: JSON.stringify(serialize(existing)),
-      createdBy: "owner",
-    });
-
-    const {
-      title, body, excerpt, author, tags, coverImageUrl, type,
-      metaTitle, metaDescription, ogImageUrl, canonicalUrl,
-      isFeatured, scheduledAt, sortOrder, categoryId, status,
-    } = req.body ?? {};
-
-    const updates: Partial<typeof cmsContentTable.$inferInsert> = {
-      updatedAt: new Date(),
-    };
+    await db.insert(cmsRevisionsTable).values({ contentId: req.params.id, snapshot: JSON.stringify(serialize(existing)), createdBy: "owner" });
+    const { title, body, excerpt, author, tags, coverImageUrl, type, metaTitle, metaDescription, ogImageUrl, canonicalUrl, isFeatured, scheduledAt, sortOrder, categoryId, status } = req.body ?? {};
+    const updates: any = { updatedAt: new Date() };
     if (title !== undefined) { updates.title = title; updates.slug = slugify(title); }
     if (body !== undefined) updates.body = body;
     if (excerpt !== undefined) updates.excerpt = excerpt;
@@ -823,76 +496,38 @@ router.patch("/cms/content/:id", requireAuth, requirePlatformOwner, async (req, 
     if (sortOrder !== undefined) updates.sortOrder = sortOrder;
     if (categoryId !== undefined) updates.categoryId = categoryId || null;
     if (status !== undefined) updates.status = status;
-
-    const [row] = await db
-      .update(cmsContentTable)
-      .set(updates)
-      .where(eq(cmsContentTable.id, req.params.id))
-      .returning();
+    const [row] = await db.update(cmsContentTable).set(updates).where(eq(cmsContentTable.id, req.params.id)).returning();
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to update content" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to update content" }); }
 });
 
-// POST /cms/content/:id/publish
 router.post("/cms/content/:id/publish", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
-    const [row] = await db
-      .update(cmsContentTable)
-      .set({ status: "published", publishedAt: new Date(), updatedAt: new Date() })
-      .where(eq(cmsContentTable.id, req.params.id))
-      .returning();
+    const [row] = await db.update(cmsContentTable).set({ status: "published", publishedAt: new Date(), updatedAt: new Date() }).where(eq(cmsContentTable.id, req.params.id)).returning();
     if (!row) { res.status(404).json({ error: "Not found" }); return; }
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to publish" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to publish" }); }
 });
 
-// POST /cms/content/:id/unpublish
 router.post("/cms/content/:id/unpublish", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
-    const [row] = await db
-      .update(cmsContentTable)
-      .set({ status: "draft", updatedAt: new Date() })
-      .where(eq(cmsContentTable.id, req.params.id))
-      .returning();
+    const [row] = await db.update(cmsContentTable).set({ status: "draft", updatedAt: new Date() }).where(eq(cmsContentTable.id, req.params.id)).returning();
     if (!row) { res.status(404).json({ error: "Not found" }); return; }
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to unpublish" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to unpublish" }); }
 });
 
-// POST /cms/content/:id/archive
 router.post("/cms/content/:id/archive", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   try {
-    const [row] = await db
-      .update(cmsContentTable)
-      .set({ status: "archived", updatedAt: new Date() })
-      .where(eq(cmsContentTable.id, req.params.id))
-      .returning();
+    const [row] = await db.update(cmsContentTable).set({ status: "archived", updatedAt: new Date() }).where(eq(cmsContentTable.id, req.params.id)).returning();
     if (!row) { res.status(404).json({ error: "Not found" }); return; }
     res.json(serialize(row));
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to archive" });
-  }
+  } catch (err) { res.status(500).json({ error: "Failed to archive" }); }
 });
 
-// DELETE /cms/content/:id
 router.delete("/cms/content/:id", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
-  try {
-    await db.delete(cmsContentTable).where(eq(cmsContentTable.id, req.params.id));
-    res.json({ ok: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to delete content" });
-  }
+  try { await db.delete(cmsContentTable).where(eq(cmsContentTable.id, req.params.id)); res.json({ ok: true }); }
+  catch (err) { res.status(500).json({ error: "Failed to delete content" }); }
 });
 
 export default router;

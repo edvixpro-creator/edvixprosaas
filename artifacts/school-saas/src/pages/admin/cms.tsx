@@ -596,8 +596,8 @@ function MediaLibraryPanel() {
   const [media, setMedia] = useState<Media[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
-  const [newUrl, setNewUrl] = useState("");
   const [newTitle, setNewTitle] = useState("");
+  const [newUrl, setNewUrl] = useState("");
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
@@ -612,30 +612,30 @@ function MediaLibraryPanel() {
   useEffect(() => { load(); }, [load]);
 
   async function add() {
-    if (!newUrl.trim()) { toast({ title: "URL is required", variant: "destructive" }); return; }
+    if (!newUrl.trim()) return;
     setAdding(true);
     try {
       const r = await fetch("/api/cms/media", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: newUrl.trim(), title: newTitle.trim() || newUrl.trim() }),
+        body: JSON.stringify({ title: newTitle.trim(), url: newUrl.trim() }),
       });
-      if (!r.ok) throw new Error(await r.text());
-      setNewUrl(""); setNewTitle("");
-      setAddOpen(false);
-      toast({ title: "Media added" });
-      load();
-    } catch (err) {
-      toast({ title: "Failed", description: String(err), variant: "destructive" });
-    }
+      if (r.ok) {
+        setNewTitle(""); setNewUrl(""); setAddOpen(false);
+        toast({ title: "Media added" });
+        load();
+      }
+    } catch {}
     setAdding(false);
   }
 
   async function del(id: string) {
-    if (!confirm("Delete this media entry?")) return;
-    await fetch(`/api/cms/media/${id}`, { method: "DELETE" });
-    toast({ title: "Deleted" });
-    load();
+    if (!confirm("Delete this media item?")) return;
+    try {
+      await fetch(`/api/cms/media/${id}`, { method: "DELETE" });
+      toast({ title: "Deleted" });
+      load();
+    } catch {}
   }
 
   return (
@@ -643,99 +643,73 @@ function MediaLibraryPanel() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold">Media Library</h2>
-          <p className="text-sm text-muted-foreground">Store image URLs for use in your content</p>
+          <p className="text-sm text-muted-foreground">Manage images and files for your content</p>
         </div>
-        <Button onClick={() => setAddOpen(true)} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5">
-          <Plus size={14} /> Add Media
+        <Button onClick={() => setAddOpen(true)} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-2">
+          <Plus size={16} /> Add Media
         </Button>
       </div>
 
-      {/* Add dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Add Media</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-2">
-            <div className="space-y-1.5">
-              <Label>Image URL <span className="text-red-500">*</span></Label>
-              <Input placeholder="https://…" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Title</Label>
-              <Input placeholder="Descriptive title…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
-            </div>
-            {newUrl && (
-              <img
-                src={newUrl}
-                alt="Preview"
-                className="w-full h-32 object-cover rounded-lg border"
-                onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-              />
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={add} disabled={adding} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white">
-              {adding ? "Adding…" : "Add Media"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Grid */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {[1,2,3,4].map(i => <Skeleton key={i} className="h-36 rounded-xl" />)}
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
+          {[1,2,3,4,5].map(i => <Skeleton key={i} className="aspect-square rounded-xl" />)}
         </div>
       ) : media.length === 0 ? (
-        <div className="bg-white rounded-xl border py-16 text-center">
-          <ImageIcon size={36} className="mx-auto mb-2 text-gray-300" />
-          <p className="text-sm text-muted-foreground">No media yet. Add an image URL to get started.</p>
+        <div className="bg-white rounded-xl border py-24 text-center">
+          <ImageIcon size={48} className="mx-auto mb-4 text-gray-200" />
+          <p className="text-gray-400">Library is empty</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
           {media.map((m) => (
             <div key={m.id} className="group relative bg-white rounded-xl border overflow-hidden shadow-sm hover:shadow-md transition-shadow">
               <img
                 src={m.url}
                 alt={m.title}
-                className="w-full h-28 object-cover"
-                onError={(e) => {
-                  const el = e.target as HTMLImageElement;
-                  el.style.display = "none";
-                  el.parentElement!.querySelector(".img-fallback")?.removeAttribute("hidden");
-                }}
+                className="w-full aspect-square object-cover"
+                onError={(e) => { (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect fill='%23f3f4f6' width='100' height='100'/%3E%3Ctext x='50' y='55' text-anchor='middle' fill='%239ca3af' font-size='10'%3EInvalid URL%3C/text%3E%3C/svg%3E"; }}
               />
-              <div className="img-fallback hidden h-28 bg-gray-100 flex items-center justify-center">
-                <ImageIcon size={24} className="text-gray-300" />
-              </div>
-              <div className="p-2 space-y-1.5">
+              <div className="p-2">
                 <p className="text-xs font-medium truncate">{m.title}</p>
-                <div className="flex gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-6 flex-1 text-[10px] gap-1 px-1"
-                    onClick={() => { navigator.clipboard.writeText(m.url); }}
-                    title="Copy URL"
-                  >
-                    <Copy size={10} /> Copy URL
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-6 w-6 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
-                    onClick={() => del(m.id)}
-                  >
-                    <Trash2 size={11} />
-                  </Button>
-                </div>
+                <p className="text-[10px] text-muted-foreground truncate">{m.url}</p>
+              </div>
+              <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="h-7 w-7 p-0 rounded-full shadow-lg"
+                  onClick={() => del(m.id)}
+                >
+                  <Trash2 size={12} />
+                </Button>
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Add Media Item</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label>Title</Label>
+              <Input placeholder="Descriptive title…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>URL <span className="text-red-500">*</span></Label>
+              <Input placeholder="https://…" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
+              <p className="text-[10px] text-muted-foreground">Provide a direct link to the image/file.</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button onClick={add} disabled={adding || !newUrl.trim()} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white">
+              {adding ? "Adding…" : "Add to Library"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -922,61 +896,40 @@ function CsvColumnMappingDialog({
   );
 }
 
-// ─── Settings Panel ───────────────────────────────────────────────────────────
+// ─── Main Page ───────────────────────────────────────────────────────────────
 
-function SettingsPanel() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold">CMS Settings</h2>
-        <p className="text-sm text-muted-foreground">Platform-level content settings</p>
-      </div>
-      <div className="bg-white rounded-xl border p-6 text-center py-16">
-        <Settings size={36} className="mx-auto mb-2 text-gray-300" />
-        <p className="text-sm text-muted-foreground">Advanced settings coming soon</p>
-      </div>
-    </div>
-  );
-}
-
-// ─── Main CMS Page ────────────────────────────────────────────────────────────
-
-export default function CMSPage() {
-  const { data: me } = useGetMe({ query: { queryKey: getGetMeQueryKey() } });
+export default function AdminCmsPage() {
   const { toast } = useToast();
-
+  const { data: me } = useGetMe();
   const [section, setSection] = useState<SidebarSection>("content");
 
-  // Content state
+  // Filter / Search
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [sortMode, setSortMode] = useState<"updated" | "views" | "order" | "title">("updated");
+
+  // Items State
   const [items, setItems] = useState<CmsItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [featuredOnly, setFeaturedOnly] = useState(false);
-  const [tagFilter, setTagFilter] = useState("");
-  const [sortMode, setSortMode] = useState<"recent" | "views" | "order" | "title">("recent");
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
-  const [tableSort, setTableSort] = useState<{ col: "title" | "updatedAt" | "viewCount" | "sortOrder"; dir: "asc" | "desc" }>({ col: "updatedAt", dir: "desc" });
 
-  // Selection / bulk
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkLoading, setBulkLoading] = useState(false);
-
-  // Edit dialog
-  const [editItem, setEditItem] = useState<CmsItem | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
+  // Form State
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [dialogTab, setDialogTab] = useState("content");
-  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
-  // Revision drawer
+  // Revision / History
   const [revDrawerOpen, setRevDrawerOpen] = useState(false);
   const [revContentId, setRevContentId] = useState<string | null>(null);
 
-  // Action state
+  // Media Picker Dialog (inside form)
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<string | null>(null);
+
+  // Selection
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Import / Export
@@ -984,6 +937,8 @@ export default function CMSPage() {
   const [importing, setImporting] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [duplicateStrategy, setDuplicateStrategy] = useState<"overwrite" | "skip" | "always-create">("overwrite");
+  // Upload phase (0-100) before SSE kicks in; null when not uploading
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [importProgress, setImportProgress] = useState<{
     current: number;
     total: number;
@@ -1030,187 +985,47 @@ export default function CMSPage() {
     setLoading(false);
   }, [typeFilter, statusFilter, categoryFilter, search, sortMode]);
 
-  useEffect(() => { fetchItems(); }, [fetchItems]);
-
-  useEffect(() => {
-    fetch("/api/cms/categories").then(r => r.ok ? r.json() : []).then(d => setCategories(Array.isArray(d) ? d : [])).catch(() => {});
-    fetch("/api/cms/media").then(r => r.ok ? r.json() : []).then(d => setMedia(Array.isArray(d) ? d : [])).catch(() => {});
+  const fetchCats = useCallback(async () => {
+    try {
+      const r = await fetch("/api/cms/categories");
+      if (r.ok) setCategories(await r.json());
+    } catch {}
   }, []);
 
-  // For Navigation section, auto-set type filter
+  const fetchMedia = useCallback(async () => {
+    try {
+      const r = await fetch("/api/cms/media");
+      if (r.ok) setMedia(await r.json());
+    } catch {}
+  }, []);
+
   useEffect(() => {
-    if (section === "navigation") setTypeFilter("nav");
-    else if (typeFilter === "nav") setTypeFilter("all");
-  }, [section]);
+    if (section === "content") fetchItems();
+    if (section === "categories") fetchCats();
+    if (section === "media") fetchMedia();
+  }, [section, fetchItems, fetchCats, fetchMedia]);
 
-  if (!me?.isPlatformOwner) {
-    return (
-      <div className="flex flex-col items-center justify-center py-32 text-muted-foreground">
-        <FileText size={40} className="mb-3 opacity-30" />
-        <p className="font-medium">Platform Owner access required</p>
-      </div>
-    );
-  }
-
-  // ── Filtered list ──────────────────────────────────────────────────────────
-  const filtered = useMemo(() => {
-    return items.filter((i) => {
-      if (featuredOnly && !i.isFeatured) return false;
-      if (tagFilter) {
-        const tags = (i.tags || "").split(",").map(t => t.trim().toLowerCase()).filter(Boolean);
-        if (!tags.includes(tagFilter.toLowerCase())) return false;
-      }
-      return true;
-    });
-  }, [items, featuredOnly, tagFilter]);
-
-  // ── Tag cloud (from all loaded items) ──────────────────────────────────────
-  const tagCloud = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const item of items) {
-      if (!item.tags) continue;
-      for (const tag of item.tags.split(",").map(t => t.trim()).filter(Boolean)) {
-        counts[tag] = (counts[tag] || 0) + 1;
-      }
-    }
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 24);
-  }, [items]);
-
-  // ── Table-view sorted list ─────────────────────────────────────────────────
-  const tableSorted = useMemo(() => {
-    const arr = [...filtered];
-    arr.sort((a, b) => {
-      let va: string | number, vb: string | number;
-      if (tableSort.col === "title") { va = a.title.toLowerCase(); vb = b.title.toLowerCase(); }
-      else if (tableSort.col === "viewCount") { va = a.viewCount; vb = b.viewCount; }
-      else if (tableSort.col === "sortOrder") { va = a.sortOrder; vb = b.sortOrder; }
-      else { va = new Date(a.updatedAt).getTime(); vb = new Date(b.updatedAt).getTime(); }
-      if (va < vb) return tableSort.dir === "asc" ? -1 : 1;
-      if (va > vb) return tableSort.dir === "asc" ? 1 : -1;
-      return 0;
-    });
-    return arr;
-  }, [filtered, tableSort]);
-
-  // ── Dialog helpers ─────────────────────────────────────────────────────────
-  function openCreate() {
-    setEditItem(null);
-    const defaultType = section === "navigation" ? "nav" : "post";
-    setForm({ ...EMPTY_FORM, type: defaultType });
-    setDialogTab("content");
-    setDialogOpen(true);
-  }
-
-  function openEdit(item: CmsItem) {
-    setEditItem(item);
-    setForm({
-      type: item.type,
-      title: item.title,
-      body: item.body,
-      excerpt: item.excerpt,
-      author: item.author,
-      tags: item.tags,
-      coverImageUrl: item.coverImageUrl ?? "",
-      metaTitle: item.metaTitle,
-      metaDescription: item.metaDescription,
-      ogImageUrl: item.ogImageUrl,
-      canonicalUrl: item.canonicalUrl,
-      isFeatured: item.isFeatured,
-      scheduledAt: item.scheduledAt ? new Date(item.scheduledAt).toISOString().slice(0, 16) : "",
-      sortOrder: item.sortOrder,
-      categoryId: item.categoryId ?? "",
-      status: item.status,
-    });
-    setDialogTab("content");
-    setDialogOpen(true);
-  }
-
-  async function handleSave() {
-    if (!form.title.trim()) { toast({ title: "Title is required", variant: "destructive" }); return; }
-    setSaving(true);
-    try {
-      const payload = {
-        ...form,
-        categoryId: form.categoryId || null,
-        scheduledAt: form.scheduledAt || null,
-      };
-      const url = editItem ? `/api/cms/content/${editItem.id}` : "/api/cms/content";
-      const method = editItem ? "PATCH" : "POST";
-      const r = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!r.ok) throw new Error(await r.text());
-      setDialogOpen(false);
-      toast({ title: editItem ? "Content updated" : "Content created" });
-      fetchItems();
-    } catch (err) {
-      toast({ title: "Save failed", description: String(err), variant: "destructive" });
-    }
-    setSaving(false);
-  }
-
-  // ── Row actions ────────────────────────────────────────────────────────────
-  async function handleAction(id: string, action: "publish" | "unpublish" | "archive" | "delete") {
-    setActionLoading(id + action);
-    try {
-      let r: Response;
-      if (action === "delete") {
-        r = await fetch(`/api/cms/content/${id}`, { method: "DELETE" });
-      } else {
-        r = await fetch(`/api/cms/content/${id}/${action}`, { method: "POST" });
-      }
-      if (!r.ok) throw new Error(await r.text());
-      toast({ title: action === "delete" ? "Deleted" : `Content ${action}ed` });
-      fetchItems();
-    } catch (err) {
-      toast({ title: "Action failed", description: String(err), variant: "destructive" });
-    }
-    setActionLoading(null);
-  }
-
-  // ── Bulk actions ───────────────────────────────────────────────────────────
-  async function handleBulk(action: "publish" | "archive" | "delete") {
-    if (selected.size === 0) return;
-    if (action === "delete" && !confirm(`Delete ${selected.size} items? This cannot be undone.`)) return;
-    setBulkLoading(true);
+  // Bulk Actions
+  async function handleBulkAction(action: "publish" | "archive" | "delete") {
+    if (selectedIds.size === 0) return;
+    if (action === "delete" && !confirm(`Delete ${selectedIds.size} items?`)) return;
+    setActionLoading(action);
     try {
       const r = await fetch(`/api/cms/content/bulk/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: Array.from(selected) }),
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
       });
-      if (!r.ok) throw new Error(await r.text());
-      setSelected(new Set());
-      toast({ title: `Bulk ${action} done` });
-      fetchItems();
-    } catch (err) {
-      toast({ title: "Bulk action failed", description: String(err), variant: "destructive" });
-    }
-    setBulkLoading(false);
+      if (r.ok) {
+        toast({ title: `Bulk ${action} successful` });
+        setSelectedIds(new Set());
+        fetchItems();
+      }
+    } catch {}
+    setActionLoading(null);
   }
 
-  function toggleSelect(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleSelectAll() {
-    if (selected.size === filtered.length) setSelected(new Set());
-    else setSelected(new Set(filtered.map(i => i.id)));
-  }
-
-  // ── Insert image into editor ───────────────────────────────────────────────
-  function handleImagePick(url: string) {
-    const md = `![image](${url})`;
-    setForm((f) => ({ ...f, body: f.body + (f.body ? "\n" : "") + md }));
-  }
-
-  // ── Export ─────────────────────────────────────────────────────────────────
+  // Export content
   async function handleExport() {
     setExporting(true);
     try {
@@ -1219,28 +1034,24 @@ export default function CMSPage() {
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search.trim()) params.set("q", search.trim());
       const r = await fetch(`/api/cms/content/export?${params}`);
-      if (!r.ok) throw new Error(await r.text());
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "cms-export.csv";
+      a.download = `cms-export-${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast({ title: "Export downloaded" });
     } catch (err) {
       toast({ title: "Export failed", description: String(err), variant: "destructive" });
     }
     setExporting(false);
   }
 
-  // ── Download Template ───────────────────────────────────────────────────────
   async function handleDownloadTemplate() {
     try {
       const r = await fetch("/api/cms/content/import-template");
-      if (!r.ok) throw new Error(await r.text());
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1294,7 +1105,6 @@ export default function CMSPage() {
   }
 
   // ── Import ─────────────────────────────────────────────────────────────────
-
   // Minimal client-side CSV header parser (first row only)
   function parseFirstCsvRow(text: string): string[] {
     const cols: string[] = [];
@@ -1393,72 +1203,116 @@ export default function CMSPage() {
     return outputRows.join("\n");
   }
 
-  // Core SSE import runner — called after column mapping is confirmed
+  // Core SSE import runner — called after column mapping is confirmed.
+  // Sends the transformed CSV as multipart/form-data via XHR to avoid main-thread freeze on large files,
+  // and streams SSE progress events from xhr.responseText without a second request.
   async function runCsvImport(transformedCsv: string) {
     setImporting(true);
+    setUploadPct(0);
     setImportProgress(null);
     try {
-      const r = await fetch(`/api/cms/content/import?duplicateStrategy=${duplicateStrategy}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv: transformedCsv }),
-      });
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `/api/cms/content/import?duplicateStrategy=${duplicateStrategy}`);
 
-      const contentType = r.headers.get("content-type") ?? "";
-      if (!contentType.includes("text/event-stream")) {
-        const data = await r.json();
-        toast({ title: "Import failed", description: data.error || "Unknown error", variant: "destructive" });
-        setImporting(false);
-        return;
-      }
+        // ── Upload phase ────────────────────────────────────────────────────
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) setUploadPct(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.upload.onload = () => setUploadPct(100);
 
-      const reader = r.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
+        // ── SSE streaming phase (response) ──────────────────────────────────
+        let processedLength = 0;
+        let sseBuffer = "";
 
-      const parseEvents = (chunk: string) => {
-        buffer += chunk;
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop() ?? "";
-        for (const part of parts) {
-          const lines2 = part.split("\n");
-          let event = "message";
-          let dataStr = "";
-          for (const line of lines2) {
-            if (line.startsWith("event: ")) event = line.slice(7).trim();
-            else if (line.startsWith("data: ")) dataStr = line.slice(6);
-          }
-          if (!dataStr) continue;
-          try {
-            const payload = JSON.parse(dataStr);
-            if (event === "start") {
-              setImportProgress({ current: 0, total: payload.total, created: 0, updated: 0, errors: [] });
-            } else if (event === "progress") {
-              setImportProgress({ current: payload.current, total: payload.total, created: payload.created, updated: payload.updated, errors: payload.errors });
-            } else if (event === "done") {
-              setImportProgress(null);
-              setImportResult({ created: payload.created, updatedById: payload.updatedById ?? 0, updatedBySlug: payload.updatedBySlug ?? 0, skipped: payload.skipped ?? 0, errors: payload.errors });
-              fetchItems();
-            } else if (event === "error") {
-              setImportProgress(null);
-              toast({ title: "Import failed", description: payload.message || "Unknown error", variant: "destructive" });
+        const parseEvents = (chunk: string) => {
+          sseBuffer += chunk;
+          const parts = sseBuffer.split("\n\n");
+          sseBuffer = parts.pop() ?? "";
+          for (const part of parts) {
+            const lines2 = part.split("\n");
+            let event = "message";
+            let dataStr = "";
+            for (const line of lines2) {
+              if (line.startsWith("event: ")) event = line.slice(7).trim();
+              else if (line.startsWith("data: ")) dataStr = line.slice(6);
             }
-          } catch {
-            // ignore malformed events
+            if (!dataStr) continue;
+            try {
+              const payload = JSON.parse(dataStr);
+              if (event === "start") {
+                setUploadPct(null);
+                setImportProgress({ current: 0, total: payload.total, created: 0, updated: 0, errors: [] });
+              } else if (event === "progress") {
+                setImportProgress({ current: payload.current, total: payload.total, created: payload.created, updated: payload.updated, errors: payload.errors });
+              } else if (event === "done") {
+                setImportProgress(null);
+                setImportResult({ created: payload.created, updatedById: payload.updatedById ?? 0, updatedBySlug: payload.updatedBySlug ?? 0, skipped: payload.skipped ?? 0, errors: payload.errors });
+                fetchItems();
+                resolve();
+              } else if (event === "cancelled") {
+                setImportProgress(null);
+                toast({
+                  title: "Import cancelled",
+                  description: `Stopped after ${payload.current} of ${payload.total} rows — ${payload.created} created, ${payload.updated} updated.`,
+                });
+                fetchItems();
+                resolve();
+              } else if (event === "error") {
+                setImportProgress(null);
+                setUploadPct(null);
+                toast({ title: "Import failed", description: payload.message || "Unknown error", variant: "destructive" });
+                reject(new Error(payload.message));
+              }
+            } catch { /* ignore malformed events */ }
           }
-        }
-      };
+        xhr.onprogress = () => {
+          const chunk = xhr.responseText.substring(processedLength);
+          processedLength = xhr.responseText.length;
+          parseEvents(chunk);
+        };
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parseEvents(decoder.decode(value, { stream: true }));
-      }
-      // Flush any remaining buffer
-      if (buffer.trim()) parseEvents("\n\n");
-    } catch (err) {
-      setImportProgress(null);
-      toast({ title: "Import failed", description: String(err), variant: "destructive" });
+        xhr.onload = () => {
+          const chunk = xhr.responseText.substring(processedLength);
+          if (chunk) parseEvents(chunk);
+          if (sseBuffer.trim()) parseEvents("\n\n");
+          if (xhr.status >= 400) {
+            try {
+              const data = JSON.parse(xhr.responseText);
+              toast({ title: "Import failed", description: data.error || "Unknown error", variant: "destructive" });
+            } catch {
+              toast({ title: "Import failed", description: `Server returned ${xhr.status}`, variant: "destructive" });
+            }
+            setUploadPct(null);
+            reject(new Error("Upload failed"));
+          } else {
+            resolve();
+          }
+        };
+
+        xhr.onerror = () => {
+          setUploadPct(null);
+          toast({ title: "Upload failed", description: "Network error", variant: "destructive" });
+          reject(new Error("Network error"));
+        };
+
+        xhr.onabort = () => {
+          setImportProgress(null);
+          setUploadPct(null);
+          resolve();
+        };
+
+        // Convert the transformed CSV string to a Blob for FormData upload
+        const blob = new Blob([transformedCsv], { type: "text/csv" });
+        const fd = new FormData();
+        fd.append("file", blob, "import.csv");
+        xhr.send(fd);
+      });
+    } catch {
+      // already toasted
+    } finally {
+      setImporting(false);
+      setUploadPct(null);
     }
     setImporting(false);
   }
@@ -1491,6 +1345,13 @@ export default function CMSPage() {
     setCsvMappingOpen(false);
     const transformed = applyColumnMapping(csvRawText, csvColumnMapping);
     runCsvImport(transformed);
+  }
+
+  // Single Item CRUD
+  function openNew() {
+    setEditingId(null);
+    setFormData(EMPTY_FORM);
+    setFormOpen(true);
   }
 
   // ─── Content Section ───────────────────────────────────────────────────────
@@ -1547,789 +1408,660 @@ export default function CMSPage() {
             <Download size={13} />
             {exporting ? "Exporting…" : "Export CSV"}
           </Button>
-          <Button onClick={openCreate} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5 h-8 text-sm">
+          <Button onClick={openNew} className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5 h-8 text-sm">
             <Plus size={14} /> New Content
           </Button>
         </div>
       </div>
-
-      {/* Stats */}
-      {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 rounded-xl" />)}
-        </div>
-      ) : <StatsRow items={items} />}
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-40">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search content…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 h-8 text-sm"
-          />
-          {search && (
-            <button
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              onClick={() => setSearch("")}
-            >
-              <X size={12} />
-            </button>
-          )}
-        </div>
-        {section !== "navigation" && (
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="h-8 w-36 text-sm">
-              <Filter size={12} className="mr-1.5 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="post">Blog Posts</SelectItem>
-              <SelectItem value="article">Help Articles</SelectItem>
-              <SelectItem value="announcement">Announcements</SelectItem>
-              <SelectItem value="testimonial">Testimonials</SelectItem>
-              <SelectItem value="page">Pages</SelectItem>
-              <SelectItem value="faq">FAQs</SelectItem>
-              <SelectItem value="nav">Navigation</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="h-8 w-32 text-sm"><SelectValue placeholder="All Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
-            <SelectItem value="draft">Draft</SelectItem>
-            <SelectItem value="published">Published</SelectItem>
-            <SelectItem value="scheduled">Scheduled</SelectItem>
-            <SelectItem value="archived">Archived</SelectItem>
-          </SelectContent>
-        </Select>
-        {categories.length > 0 && (
-          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="h-8 w-36 text-sm"><SelectValue placeholder="All Categories" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {viewMode === "cards" && (
-          <Select value={sortMode} onValueChange={(v) => setSortMode(v as typeof sortMode)}>
-            <SelectTrigger className="h-8 w-36 text-sm"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="recent">Recently Updated</SelectItem>
-              <SelectItem value="views">Top Views</SelectItem>
-              <SelectItem value="order">Sort Order</SelectItem>
-              <SelectItem value="title">Title A–Z</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-        <Button
-          variant={featuredOnly ? "default" : "outline"}
-          size="sm"
-          className={`h-8 gap-1.5 text-xs shrink-0 ${featuredOnly ? "bg-amber-500 hover:bg-amber-600 text-white border-amber-500" : ""}`}
-          onClick={() => setFeaturedOnly(f => !f)}
-          title="Featured only"
-        >
-          <Star size={12} className={featuredOnly ? "fill-white" : ""} />
-          Featured
-        </Button>
-        <div className="flex items-center border rounded-lg overflow-hidden h-8 shrink-0">
-          <button
-            className={`px-2 h-full flex items-center gap-1 text-xs transition-colors ${viewMode === "cards" ? "bg-[#1e3a5f] text-white" : "text-muted-foreground hover:bg-gray-100"}`}
-            onClick={() => setViewMode("cards")}
-            title="Card view"
-          >
-            <LayoutGrid size={13} />
-          </button>
-          <button
-            className={`px-2 h-full flex items-center gap-1 text-xs transition-colors ${viewMode === "table" ? "bg-[#1e3a5f] text-white" : "text-muted-foreground hover:bg-gray-100"}`}
-            onClick={() => setViewMode("table")}
-            title="Table view"
-          >
-            <LayoutList size={13} />
-          </button>
-        </div>
-      </div>
-
-      {/* Active filter chips */}
-      {(tagFilter || (categoryFilter !== "all") || featuredOnly) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tagFilter && (
-            <span className="inline-flex items-center gap-1 bg-blue-100 text-blue-700 text-[11px] font-medium px-2 py-0.5 rounded-full">
-              <Tag size={9} /> #{tagFilter}
-              <button className="ml-0.5 hover:text-blue-900" onClick={() => setTagFilter("")}><X size={9} /></button>
-            </span>
-          )}
-          {categoryFilter !== "all" && (
-            <span className="inline-flex items-center gap-1 bg-purple-100 text-purple-700 text-[11px] font-medium px-2 py-0.5 rounded-full">
-              <Folder size={9} /> {categories.find(c => c.id === categoryFilter)?.name ?? "Category"}
-              <button className="ml-0.5 hover:text-purple-900" onClick={() => setCategoryFilter("all")}><X size={9} /></button>
-            </span>
-          )}
-          {featuredOnly && (
-            <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 text-[11px] font-medium px-2 py-0.5 rounded-full">
-              <Star size={9} /> Featured only
-              <button className="ml-0.5 hover:text-amber-900" onClick={() => setFeaturedOnly(false)}><X size={9} /></button>
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Tag cloud */}
-      {tagCloud.length > 0 && !search && (
-        <div className="bg-white rounded-xl border p-3">
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Tags</p>
-          <div className="flex flex-wrap gap-1.5">
-            {tagCloud.map(([tag, count]) => (
-              <button
-                key={tag}
-                onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
-                className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-colors ${
-                  tagFilter === tag
-                    ? "bg-[#1e3a5f] text-white border-[#1e3a5f]"
-                    : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 hover:text-gray-800"
-                }`}
-              >
-                #{tag}
-                <span className={`text-[10px] ${tagFilter === tag ? "text-white/70" : "text-muted-foreground"}`}>{count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Bulk action bar */}
-      {selected.size > 0 && (
-        <div className="bg-[#1e3a5f] text-white rounded-xl px-4 py-2.5 flex items-center gap-3 shadow-lg">
-          <span className="text-sm font-medium">{selected.size} selected</span>
-          <div className="flex-1" />
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-7 gap-1 text-xs"
-            disabled={bulkLoading}
-            onClick={() => handleBulk("publish")}
-          >
-            <Globe size={12} /> Publish All
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-7 gap-1 text-xs"
-            disabled={bulkLoading}
-            onClick={() => handleBulk("archive")}
-          >
-            <Archive size={12} /> Archive All
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            className="h-7 gap-1 text-xs"
-            disabled={bulkLoading}
-            onClick={() => handleBulk("delete")}
-          >
-            <Trash2 size={12} /> Delete All
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 w-7 p-0 text-white hover:bg-white/20"
-            onClick={() => setSelected(new Set())}
-          >
-            <X size={12} />
-          </Button>
-        </div>
-      )}
-
-      {/* Content list */}
-      {loading ? (
-        <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-20 rounded-xl" />)}</div>
-      ) : filtered.length === 0 ? (
-        <div className="border rounded-xl py-16 text-center bg-white">
-          <FileText size={36} className="mx-auto mb-2 text-gray-300" />
-          <p className="font-medium text-muted-foreground">No content found</p>
-          <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={openCreate}>
-            <Plus size={13} /> Create Content
-          </Button>
-        </div>
-      ) : viewMode === "table" ? (
-        /* ── Table view ── */
-        <div className="bg-white rounded-xl border overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-gray-50 text-[11px] text-muted-foreground uppercase tracking-wide">
-                  <th className="w-8 px-3 py-2.5">
-                    <Checkbox
-                      checked={selected.size > 0 && selected.size === filtered.length}
-                      onCheckedChange={toggleSelectAll}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5 text-left">
-                    <button
-                      className="flex items-center gap-1 hover:text-foreground transition-colors"
-                      onClick={() => setTableSort(s => ({ col: "title", dir: s.col === "title" ? (s.dir === "asc" ? "desc" : "asc") : "asc" }))}
-                    >
-                      Title
-                      {tableSort.col === "title"
-                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
-                        : <ArrowUpDown size={11} className="opacity-40" />}
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-left hidden sm:table-cell">Status / Type</th>
-                  <th className="px-3 py-2.5 text-left hidden lg:table-cell">Tags</th>
-                  <th className="px-3 py-2.5 text-right">
-                    <button
-                      className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
-                      onClick={() => setTableSort(s => ({ col: "viewCount", dir: s.col === "viewCount" ? (s.dir === "asc" ? "desc" : "asc") : "desc" }))}
-                    >
-                      Views
-                      {tableSort.col === "viewCount"
-                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
-                        : <ArrowUpDown size={11} className="opacity-40" />}
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right hidden md:table-cell">
-                    <button
-                      className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
-                      onClick={() => setTableSort(s => ({ col: "updatedAt", dir: s.col === "updatedAt" ? (s.dir === "asc" ? "desc" : "asc") : "desc" }))}
-                    >
-                      Updated
-                      {tableSort.col === "updatedAt"
-                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
-                        : <ArrowUpDown size={11} className="opacity-40" />}
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right hidden lg:table-cell">
-                    <button
-                      className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
-                      onClick={() => setTableSort(s => ({ col: "sortOrder", dir: s.col === "sortOrder" ? (s.dir === "asc" ? "desc" : "asc") : "asc" }))}
-                    >
-                      Order
-                      {tableSort.col === "sortOrder"
-                        ? (tableSort.dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />)
-                        : <ArrowUpDown size={11} className="opacity-40" />}
-                    </button>
-                  </th>
-                  <th className="px-3 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {tableSorted.map((item) => {
-                  const tm = TYPE_META[item.type] || TYPE_META.post;
-                  const sm = STATUS_META[item.status] || STATUS_META.draft;
-                  const TypeIcon = tm.icon;
-                  const isSelected = selected.has(item.id);
-                  return (
-                    <tr key={item.id} className={`group hover:bg-gray-50 transition-colors ${isSelected ? "bg-blue-50/40" : ""}`}>
-                      <td className="px-3 py-2">
-                        <Checkbox checked={isSelected} onCheckedChange={() => toggleSelect(item.id)} />
-                      </td>
-                      <td className="px-3 py-2 max-w-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className={`w-6 h-6 rounded flex items-center justify-center shrink-0 ${tm.bg}`}>
-                            <TypeIcon size={11} className={tm.color} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1">
-                              <p className="font-medium text-xs truncate max-w-[180px]">
-                                {search.trim()
-                                  ? <HighlightText text={item.title} query={search.trim()} />
-                                  : item.title}
-                              </p>
-                              {item.isFeatured && <Star size={10} className="text-amber-500 shrink-0" fill="currentColor" />}
-                            </div>
-                            <p className="text-[10px] font-mono text-gray-400 truncate">/{item.slug}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 hidden sm:table-cell">
-                        <div className="flex flex-col gap-0.5">
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full w-fit ${sm.color}`}>{sm.label}</span>
-                          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full w-fit ${tm.bg} ${tm.color}`}>{tm.label}</span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 hidden lg:table-cell">
-                        {item.tags ? (
-                          <div className="flex flex-wrap gap-1 max-w-[150px]">
-                            {item.tags.split(",").slice(0, 3).map(t => t.trim()).filter(Boolean).map(tag => (
-                              <button
-                                key={tag}
-                                onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
-                                className={`text-[10px] px-1.5 py-0.5 rounded-full border transition-colors ${tagFilter === tag ? "bg-[#1e3a5f] text-white border-[#1e3a5f]" : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"}`}
-                              >
-                                #{tag}
-                              </button>
-                            ))}
-                          </div>
-                        ) : <span className="text-gray-300 text-[10px]">—</span>}
-                      </td>
-                      <td className="px-3 py-2 text-right text-xs text-muted-foreground">
-                        {item.viewCount > 0 ? <span className="text-blue-600 font-medium">{item.viewCount}</span> : "—"}
-                      </td>
-                      <td className="px-3 py-2 text-right text-[11px] text-muted-foreground hidden md:table-cell whitespace-nowrap">
-                        {timeAgo(item.updatedAt)}
-                      </td>
-                      <td className="px-3 py-2 text-right text-xs text-muted-foreground hidden lg:table-cell">
-                        {item.sortOrder}
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-0.5 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" title="Edit" onClick={() => openEdit(item)}>
-                            <Edit2 size={11} />
-                          </Button>
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0" title="History" onClick={() => { setRevContentId(item.id); setRevDrawerOpen(true); }}>
-                            <History size={11} />
-                          </Button>
-                          {item.status === "draft" && (
-                            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-green-600 hover:bg-green-50" title="Publish"
-                              disabled={actionLoading === item.id + "publish"} onClick={() => handleAction(item.id, "publish")}>
-                              <Globe size={11} />
-                            </Button>
-                          )}
-                          {item.status === "published" && (
-                            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-amber-600 hover:bg-amber-50" title="Unpublish"
-                              disabled={actionLoading === item.id + "unpublish"} onClick={() => handleAction(item.id, "unpublish")}>
-                              <EyeOff size={11} />
-                            </Button>
-                          )}
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-400 hover:text-red-600 hover:bg-red-50" title="Delete"
-                            disabled={actionLoading === item.id + "delete"}
-                            onClick={() => { if (confirm(`Delete "${item.title}"?`)) handleAction(item.id, "delete"); }}>
-                            <Trash2 size={11} />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="px-3 py-2 border-t bg-gray-50 text-[11px] text-muted-foreground">
-            {filtered.length} item{filtered.length !== 1 ? "s" : ""}
-          </div>
-        </div>
-      ) : (
-        /* ── Card view ── */
-        <div className="space-y-2">
-          {/* Select all row */}
-          <div className="flex items-center gap-2 px-1">
-            <Checkbox
-              checked={selected.size > 0 && selected.size === filtered.length}
-              onCheckedChange={toggleSelectAll}
-            />
-            <span className="text-xs text-muted-foreground">Select all ({filtered.length})</span>
-          </div>
-          {filtered.map((item) => {
-            const tm = TYPE_META[item.type] || TYPE_META.post;
-            const sm = STATUS_META[item.status] || STATUS_META.draft;
-            const TypeIcon = tm.icon;
-            const isSelected = selected.has(item.id);
-            return (
-              <div
-                key={item.id}
-                className={`bg-white rounded-xl border shadow-sm p-3 flex items-start gap-3 hover:shadow-md transition-shadow group ${isSelected ? "border-[#1e3a5f]/40 bg-blue-50/30" : ""}`}
-              >
-                <Checkbox
-                  checked={isSelected}
-                  onCheckedChange={() => toggleSelect(item.id)}
-                  className="mt-0.5 shrink-0"
-                />
-                <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${tm.bg}`}>
-                  <TypeIcon size={15} className={tm.color} />
-                </div>
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="font-semibold text-sm text-foreground truncate">
-                          {search.trim()
-                            ? <HighlightText text={item.title} query={search.trim()} />
-                            : item.title}
-                        </h3>
-                        {item.isFeatured && <Star size={11} className="text-amber-500 shrink-0" fill="currentColor" />}
-                      </div>
-                      {/* Highlighted body snippet */}
-                      {search.trim() && item.snippet ? (
-                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 italic">
-                          <HighlightText text={item.snippet} query={item.snippetQuery ?? search.trim()} />
-                        </p>
-                      ) : item.excerpt ? (
-                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{item.excerpt}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${sm.color}`}>{sm.label}</span>
-                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${tm.bg} ${tm.color}`}>{tm.label}</span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5 text-[10px] text-muted-foreground">
-                    {item.author && <span className="flex items-center gap-0.5"><User size={9} /> {item.author}</span>}
-                    {item.tags && (
-                      <span className="flex items-center gap-0.5 flex-wrap">
-                        <Tag size={9} />
-                        {item.tags.split(",").slice(0, 3).map(t => t.trim()).filter(Boolean).map(tag => (
-                          <button
-                            key={tag}
-                            onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
-                            className={`underline-offset-2 hover:underline ${tagFilter === tag ? "font-semibold text-[#1e3a5f]" : ""}`}
-                          >
-                            #{tag}
-                          </button>
-                        ))}
-                      </span>
-                    )}
-                    {item.viewCount > 0 && (
-                      <span className="flex items-center gap-0.5 text-blue-600">
-                        <BarChart2 size={9} /> {item.viewCount} views
-                      </span>
-                    )}
-                    {item.scheduledAt && item.status === "scheduled" && (
-                      <span className="flex items-center gap-0.5 text-blue-600">
-                        <Calendar size={9} /> Scheduled {timeAgo(item.scheduledAt)}
-                      </span>
-                    )}
-                    {item.publishedAt && item.status === "published" && (
-                      <span className="flex items-center gap-0.5 text-green-600">
-                        <Globe size={9} /> {timeAgo(item.publishedAt)}
-                      </span>
-                    )}
-                    <span className="flex items-center gap-0.5"><Clock size={9} /> {timeAgo(item.updatedAt)}</span>
-                    <span className="font-mono text-gray-400">/{item.slug}</span>
-                  </div>
-                </div>
-                {/* Actions */}
-                <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Button
-                    size="sm" variant="ghost"
-                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                    title="Edit"
-                    onClick={() => openEdit(item)}
-                  >
-                    <Edit2 size={13} />
-                  </Button>
-                  <Button
-                    size="sm" variant="ghost"
-                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                    title="Version History"
-                    onClick={() => { setRevContentId(item.id); setRevDrawerOpen(true); }}
-                  >
-                    <History size={13} />
-                  </Button>
-                  {item.status === "draft" && (
-                    <Button size="sm" variant="ghost"
-                      className="h-7 w-7 p-0 text-green-600 hover:text-green-700 hover:bg-green-50"
-                      title="Publish" disabled={actionLoading === item.id + "publish"}
-                      onClick={() => handleAction(item.id, "publish")}
-                    >
-                      <Globe size={13} />
-                    </Button>
-                  )}
-                  {item.status === "published" && (
-                    <Button size="sm" variant="ghost"
-                      className="h-7 w-7 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-50"
-                      title="Unpublish" disabled={actionLoading === item.id + "unpublish"}
-                      onClick={() => handleAction(item.id, "unpublish")}
-                    >
-                      <EyeOff size={13} />
-                    </Button>
-                  )}
-                  {item.status !== "archived" && (
-                    <Button size="sm" variant="ghost"
-                      className="h-7 w-7 p-0 text-gray-400 hover:text-gray-600 hover:bg-gray-50"
-                      title="Archive" disabled={actionLoading === item.id + "archive"}
-                      onClick={() => handleAction(item.id, "archive")}
-                    >
-                      <Archive size={13} />
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost"
-                    className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
-                    title="Delete" disabled={actionLoading === item.id + "delete"}
-                    onClick={() => { if (confirm(`Delete "${item.title}"? This cannot be undone.`)) handleAction(item.id, "delete"); }}
-                  >
-                    <Trash2 size={13} />
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 
-  // ─── Render ────────────────────────────────────────────────────────────────
+  async function openEdit(item: CmsItem) {
+    setEditingId(item.id);
+    setFormData({
+      type: item.type,
+      title: item.title,
+      body: item.body,
+      excerpt: item.excerpt,
+      author: item.author,
+      tags: item.tags,
+      coverImageUrl: item.coverImageUrl || "",
+      metaTitle: item.metaTitle,
+      metaDescription: item.metaDescription,
+      ogImageUrl: item.ogImageUrl,
+      canonicalUrl: item.canonicalUrl,
+      isFeatured: item.isFeatured,
+      scheduledAt: item.scheduledAt || "",
+      sortOrder: item.sortOrder,
+      categoryId: item.categoryId || "",
+      status: item.status,
+    });
+    setFormOpen(true);
+  }
+
+  async function handleSave() {
+    if (!formData.title.trim()) { toast({ title: "Title is required", variant: "destructive" }); return; }
+    setSaving(true);
+    try {
+      const url = editingId ? `/api/cms/content/${editingId}` : "/api/cms/content";
+      const method = editingId ? "PATCH" : "POST";
+      const r = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+      if (r.ok) {
+        toast({ title: editingId ? "Changes saved" : "Content created" });
+        setFormOpen(false);
+        fetchItems();
+      } else {
+        throw new Error(await r.text());
+      }
+    } catch (err) {
+      toast({ title: "Save failed", description: String(err), variant: "destructive" });
+    }
+    setSaving(false);
+  }
+
+  async function handleDelete(id: string, title: string) {
+    if (!confirm(`Delete "${title}"?`)) return;
+    try {
+      const r = await fetch(`/api/cms/content/${id}`, { method: "DELETE" });
+      if (r.ok) {
+        toast({ title: "Deleted" });
+        fetchItems();
+      }
+    } catch {}
+  }
+
+  function handleImagePick(url: string) {
+    if (!mediaPickerTarget) return;
+    setFormData((prev) => ({ ...prev, [mediaPickerTarget]: url }));
+    setMediaPickerTarget(null);
+  }
+
   return (
-    <div className="flex gap-0 h-full">
+    <div className="min-h-screen bg-[#f8fafc] flex flex-col sm:flex-row">
       {/* Sidebar */}
-      <div className="w-52 shrink-0 border-r bg-gray-50/50 flex flex-col py-3 pr-2 space-y-0.5">
-        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-3 pb-2">
-          CMS
-        </p>
-        {SIDEBAR_SECTIONS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setSection(id)}
-            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors w-full text-left ${
-              section === id
-                ? "bg-[#1e3a5f] text-white shadow-sm"
-                : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-            }`}
-          >
-            <Icon size={15} className="shrink-0" />
-            {label}
-            {section === id && <ChevronRight size={13} className="ml-auto" />}
-          </button>
-        ))}
-      </div>
-
-      {/* Main content */}
-      <div className="flex-1 min-w-0 overflow-y-auto px-6 py-5">
-        {(section === "content" || section === "navigation") && ContentSection}
-        {section === "media" && <MediaLibraryPanel />}
-        {section === "categories" && <CategoriesPanel />}
-        {section === "settings" && <SettingsPanel />}
-      </div>
-
-      {/* Edit / Create Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editItem ? "Edit Content" : "New Content"}</DialogTitle>
-          </DialogHeader>
-          <Tabs value={dialogTab} onValueChange={setDialogTab}>
-            <TabsList className="mb-4">
-              <TabsTrigger value="content">Content</TabsTrigger>
-              <TabsTrigger value="seo">SEO</TabsTrigger>
-              <TabsTrigger value="publish">Publish</TabsTrigger>
-            </TabsList>
-
-            {/* ── Content Tab ── */}
-            <TabsContent value="content" className="space-y-4 mt-0">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Type</Label>
-                  <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v as CmsType }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="post">Blog Post</SelectItem>
-                      <SelectItem value="article">Help Article</SelectItem>
-                      <SelectItem value="announcement">Announcement</SelectItem>
-                      <SelectItem value="testimonial">Testimonial</SelectItem>
-                      <SelectItem value="page">Page</SelectItem>
-                      <SelectItem value="faq">FAQ</SelectItem>
-                      <SelectItem value="nav">Navigation</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Author</Label>
-                  <Input
-                    placeholder="Author name"
-                    value={form.author}
-                    onChange={(e) => setForm((f) => ({ ...f, author: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Title <span className="text-red-500">*</span></Label>
-                <Input
-                  placeholder="Enter a compelling title…"
-                  value={form.title}
-                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                />
-              </div>
-
-              {form.type !== "faq" && form.type !== "nav" && (
-                <div className="space-y-1.5">
-                  <Label>Excerpt / Summary</Label>
-                  <Textarea
-                    placeholder="Short description shown in listings…"
-                    value={form.excerpt}
-                    onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
-                    rows={2}
-                    className="resize-none"
-                  />
-                </div>
-              )}
-
-              {/* Body / Content — conditional by type */}
-              {form.type === "faq" ? (
-                <FaqEditor
-                  value={form.body}
-                  onChange={(v) => setForm((f) => ({ ...f, body: v }))}
-                />
-              ) : form.type === "nav" ? (
-                <NavLinkEditor
-                  value={form.body}
-                  onChange={(v) => setForm((f) => ({ ...f, body: v }))}
-                />
-              ) : (
-                <div className="space-y-1.5">
-                  <Label>Body / Content</Label>
-                  <RichMarkdownEditor
-                    value={form.body}
-                    onChange={(v) => setForm((f) => ({ ...f, body: v }))}
-                    onInsertImageRequest={() => setMediaPickerOpen(true)}
-                    minHeight={280}
-                  />
-                </div>
-              )}
-
-              {form.type !== "faq" && form.type !== "nav" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label>Tags</Label>
-                    <Input
-                      placeholder="e.g. features, update, tips"
-                      value={form.tags}
-                      onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-                    />
-                    <p className="text-[11px] text-muted-foreground">Comma-separated</p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Cover Image URL</Label>
-                    <Input
-                      placeholder="https://…"
-                      value={form.coverImageUrl}
-                      onChange={(e) => setForm((f) => ({ ...f, coverImageUrl: e.target.value }))}
-                    />
-                  </div>
-                </div>
-              )}
-            </TabsContent>
-
-            {/* ── SEO Tab ── */}
-            <TabsContent value="seo" className="space-y-4 mt-0">
-              <div className="space-y-1.5">
-                <Label>Meta Title</Label>
-                <Input
-                  placeholder="Page title for search engines (50–60 chars)"
-                  value={form.metaTitle}
-                  onChange={(e) => setForm((f) => ({ ...f, metaTitle: e.target.value }))}
-                />
-                <p className="text-[11px] text-muted-foreground">{form.metaTitle.length}/60 characters</p>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Meta Description</Label>
-                <Textarea
-                  placeholder="Short description for search results (150–160 chars)"
-                  value={form.metaDescription}
-                  onChange={(e) => setForm((f) => ({ ...f, metaDescription: e.target.value }))}
-                  rows={3}
-                  className="resize-none"
-                />
-                <p className="text-[11px] text-muted-foreground">{form.metaDescription.length}/160 characters</p>
-              </div>
-              <div className="space-y-1.5">
-                <Label>OG Image URL</Label>
-                <Input
-                  placeholder="https://… (Open Graph social preview image)"
-                  value={form.ogImageUrl}
-                  onChange={(e) => setForm((f) => ({ ...f, ogImageUrl: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Canonical URL</Label>
-                <Input
-                  placeholder="https://… (optional, for duplicate content)"
-                  value={form.canonicalUrl}
-                  onChange={(e) => setForm((f) => ({ ...f, canonicalUrl: e.target.value }))}
-                />
-              </div>
-              {/* Preview card */}
-              <div className="rounded-xl border bg-gray-50 p-4 space-y-1">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Search Preview</p>
-                <p className="text-sm font-medium text-blue-700 truncate">{form.metaTitle || form.title || "Page Title"}</p>
-                <p className="text-[11px] text-green-700 truncate">https://yoursite.com/{form.canonicalUrl || "…"}</p>
-                <p className="text-xs text-muted-foreground line-clamp-2">{form.metaDescription || "No description set."}</p>
-              </div>
-            </TabsContent>
-
-            {/* ── Publish Tab ── */}
-            <TabsContent value="publish" className="space-y-4 mt-0">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Status</Label>
-                  <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as CmsStatus }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="published">Published</SelectItem>
-                      <SelectItem value="archived">Archived</SelectItem>
-                      <SelectItem value="scheduled">Scheduled</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Category</Label>
-                  <Select
-                    value={form.categoryId || "none"}
-                    onValueChange={(v) => setForm((f) => ({ ...f, categoryId: v === "none" ? "" : v }))}
-                  >
-                    <SelectTrigger><SelectValue placeholder="No category" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">No category</SelectItem>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Schedule At</Label>
-                <Input
-                  type="datetime-local"
-                  value={form.scheduledAt}
-                  onChange={(e) => setForm((f) => ({ ...f, scheduledAt: e.target.value, status: e.target.value ? "scheduled" : f.status }))}
-                />
-                <p className="text-[11px] text-muted-foreground">Set a future date/time to auto-publish. Clears to remove schedule.</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Sort Order</Label>
-                  <Input
-                    type="number"
-                    value={form.sortOrder}
-                    onChange={(e) => setForm((f) => ({ ...f, sortOrder: Number(e.target.value) }))}
-                    placeholder="0"
-                  />
-                  <p className="text-[11px] text-muted-foreground">Lower = higher priority</p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Featured</Label>
-                  <div className="flex items-center gap-2 pt-2">
-                    <Switch
-                      checked={form.isFeatured}
-                      onCheckedChange={(v) => setForm((f) => ({ ...f, isFeatured: v }))}
-                    />
-                    <span className="text-sm text-muted-foreground">{form.isFeatured ? "Featured ★" : "Not featured"}</span>
-                  </div>
-                </div>
-              </div>
-            </TabsContent>
-          </Tabs>
-
-          <DialogFooter className="gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button
-              className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white"
-              onClick={handleSave}
-              disabled={saving}
+      <aside className="w-full sm:w-64 bg-white border-b sm:border-b-0 sm:border-r shrink-0 flex flex-col">
+        <div className="p-6 border-b flex items-center gap-3">
+          <div className="w-9 h-9 bg-[#1e3a5f] rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-900/10">
+            <Layout size={20} />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-[#1e3a5f] leading-none">CMS</h1>
+            <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">Content Engine</p>
+          </div>
+        </div>
+        <nav className="flex-1 p-3 space-y-1">
+          {SIDEBAR_SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setSection(s.id)}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                section === s.id ? "bg-[#1e3a5f] text-white shadow-md shadow-blue-900/10" : "text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+              }`}
             >
-              {saving ? "Saving…" : editItem ? "Save Changes" : "Create Draft"}
-            </Button>
-          </DialogFooter>
+              <s.icon size={18} className={section === s.id ? "text-white" : "text-gray-400"} />
+              {s.label}
+            </button>
+          ))}
+        </nav>
+        <div className="p-4 border-t bg-gray-50/50">
+          <div className="flex items-center gap-3 px-2 py-1">
+            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-xs">
+              {me?.name?.slice(0, 1) || "A"}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold truncate">{me?.name || "Admin User"}</p>
+              <p className="text-[10px] text-muted-foreground truncate">Platform Owner</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Area */}
+      <main className="flex-1 min-w-0 p-4 sm:p-8">
+        {section === "content" && (
+          <div className="max-w-7xl mx-auto space-y-6">
+            {/* Header / Stats */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-2xl font-bold tracking-tight text-[#1e3a5f]">Content Management</h2>
+                <p className="text-sm text-muted-foreground">Draft, schedule and publish your platform content</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExport}
+                  disabled={exporting}
+                  className="gap-2 rounded-xl h-10 px-4 border-gray-200"
+                >
+                  <Download size={16} /> Export CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 rounded-xl h-10 px-4 border-gray-200"
+                  onClick={() => setImportDialogOpen(true)}
+                  disabled={importing}
+                >
+                  <Upload size={16} />
+                  {importing ? "Importing…" : "Import CSV"}
+                </Button>
+                <Button
+                  onClick={openNew}
+                  className="gap-2 rounded-xl h-10 px-4 bg-[#1e3a5f] hover:bg-[#162d4a] text-white shadow-lg shadow-blue-900/10"
+                >
+                  <Plus size={18} /> New Content
+                </Button>
+              </div>
+            </div>
+
+            <StatsRow items={items} />
+
+            {/* Filter Bar */}
+            <div className="bg-white rounded-2xl border shadow-sm p-3 flex flex-col lg:flex-row gap-3">
+              <div className="flex-1 relative group">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors" size={16} />
+                <Input
+                  placeholder="Search by title, body, or tags…"
+                  className="pl-10 h-10 bg-gray-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500/30"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select value={typeFilter} onValueChange={setTypeFilter}>
+                  <SelectTrigger className="w-[130px] h-10 rounded-xl bg-gray-50 border-none">
+                    <div className="flex items-center gap-2"><Filter size={14} className="text-gray-400" /><SelectValue placeholder="Type" /></div>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-none shadow-xl">
+                    <SelectItem value="all">All Types</SelectItem>
+                    {Object.entries(TYPE_META).map(([id, m]) => <SelectItem key={id} value={id}>{m.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="w-[130px] h-10 rounded-xl bg-gray-50 border-none">
+                    <div className="flex items-center gap-2"><Circle size={8} className="text-gray-400 fill-current" /><SelectValue placeholder="Status" /></div>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-none shadow-xl">
+                    <SelectItem value="all">All Status</SelectItem>
+                    {Object.entries(STATUS_META).map(([id, m]) => <SelectItem key={id} value={id}>{m.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger className="w-[140px] h-10 rounded-xl bg-gray-50 border-none">
+                    <div className="flex items-center gap-2"><Folder size={14} className="text-gray-400" /><SelectValue placeholder="Category" /></div>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-none shadow-xl">
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+
+                <div className="w-px h-6 bg-gray-100 mx-1 hidden lg:block" />
+
+                <Select value={sortMode} onValueChange={(v: any) => setSortMode(v)}>
+                  <SelectTrigger className="w-[140px] h-10 rounded-xl bg-gray-50 border-none">
+                    <div className="flex items-center gap-2"><BarChart2 size={14} className="text-gray-400" /><SelectValue placeholder="Sort" /></div>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-none shadow-xl">
+                    <SelectItem value="updated">Recently Updated</SelectItem>
+                    <SelectItem value="views">Most Viewed</SelectItem>
+                    <SelectItem value="order">Manual Order</SelectItem>
+                    <SelectItem value="title">Alphabetical</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Content List */}
+            {loading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[1,2,3,4,5,6].map(i => <Skeleton key={i} className="h-48 rounded-2xl border" />)}
+              </div>
+            ) : items.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-dashed py-24 text-center">
+                <FileText size={48} className="mx-auto mb-4 text-gray-200" />
+                <h3 className="text-lg font-semibold text-gray-900">No content found</h3>
+                <p className="text-sm text-muted-foreground mt-1 max-w-xs mx-auto">Adjust your filters or create a new content item to get started.</p>
+                <Button onClick={openNew} variant="outline" className="mt-6 rounded-xl">Create your first post</Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {items.map((item) => {
+                  const meta = TYPE_META[item.type];
+                  return (
+                    <div
+                      key={item.id}
+                      className={`group relative bg-white rounded-2xl border shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col ${
+                        selectedIds.has(item.id) ? "ring-2 ring-blue-500" : ""
+                      }`}
+                    >
+                      {/* Image / Icon Header */}
+                      <div className="relative h-40 bg-gray-100 overflow-hidden shrink-0">
+                        {item.coverImageUrl ? (
+                          <img src={item.coverImageUrl} alt={item.title} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className={`w-full h-full flex items-center justify-center ${meta.bg}`}>
+                            <meta.icon size={48} className={`opacity-20 ${meta.color}`} />
+                          </div>
+                        )}
+                        <div className="absolute top-3 left-3 flex gap-2">
+                          <Badge className={`rounded-lg border-none ${meta.bg} ${meta.color}`}>{meta.label}</Badge>
+                          <Badge className={`rounded-lg border-none ${STATUS_META[item.status].color}`}>{STATUS_META[item.status].label}</Badge>
+                        </div>
+                        <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Checkbox
+                            checked={selectedIds.has(item.id)}
+                            onCheckedChange={(v) => {
+                              const next = new Set(selectedIds);
+                              if (v) next.add(item.id); else next.delete(item.id);
+                              setSelectedIds(next);
+                            }}
+                            className="bg-white/90 data-[state=checked]:bg-blue-500 border-none shadow-lg"
+                          />
+                        </div>
+                        {item.isFeatured && (
+                          <div className="absolute bottom-3 left-3 bg-pink-500 text-white p-1 rounded-lg shadow-lg">
+                            <Star size={14} fill="currentColor" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Info */}
+                      <div className="p-4 flex-1 flex flex-col min-w-0">
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-bold text-[#1e3a5f] leading-snug group-hover:text-blue-600 transition-colors line-clamp-2 min-h-[3rem]">
+                            <HighlightText text={item.title} query={search} />
+                          </h3>
+                          {item.snippet ? (
+                            <p className="text-xs text-muted-foreground mt-2 line-clamp-3 italic bg-gray-50 p-2 rounded-lg border border-gray-100">
+                              <HighlightText text={item.snippet} query={search} />
+                            </p>
+                          ) : item.excerpt ? (
+                            <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{item.excerpt}</p>
+                          ) : null}
+                        </div>
+
+                        {/* Footer info */}
+                        <div className="mt-4 pt-4 border-t flex items-center justify-between">
+                          <div className="flex items-center gap-3 text-[10px] text-muted-foreground font-medium uppercase tracking-wider">
+                            <div className="flex items-center gap-1.5"><Clock size={12} /> {timeAgo(item.updatedAt)}</div>
+                            <div className="flex items-center gap-1.5"><Eye size={12} /> {item.viewCount}</div>
+                          </div>
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button
+                              variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-gray-100"
+                              onClick={() => { setRevContentId(item.id); setRevDrawerOpen(true); }}
+                              title="Version History"
+                            >
+                              <History size={14} className="text-gray-500" />
+                            </Button>
+                            <Button
+                              variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-gray-100"
+                              onClick={() => openEdit(item)}
+                              title="Edit"
+                            >
+                              <Edit2 size={14} className="text-gray-500" />
+                            </Button>
+                            <Button
+                              variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-red-50 hover:text-red-600"
+                              onClick={() => handleDelete(item.id, item.title)}
+                              title="Delete"
+                            >
+                              <Trash2 size={14} />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Import UI area */}
+            <div className="bg-white rounded-2xl border shadow-sm p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-[#1e3a5f]">Bulk Actions & Tools</h3>
+                  <p className="text-sm text-muted-foreground">Manage your content database via CSV or template</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    className="gap-2 rounded-xl border-gray-200"
+                    onClick={handleDownloadTemplate}
+                  >
+                    <Download size={16} /> Template
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="gap-2 rounded-xl border-gray-200"
+                    onClick={() => importFileRef.current?.click()}
+                    disabled={importing}
+                  >
+                    {importing ? <Spinner size={16} /> : <Upload size={16} />}
+                    Import CSV
+                  </Button>
+                  <input
+                    type="file"
+                    ref={importFileRef}
+                    className="hidden"
+                    accept=".csv"
+                    onChange={handleImportFile}
+                  />
+                </div>
+              </div>
+
+              {selectedIds.size > 0 && (
+                <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-center justify-between animate-in fade-in slide-in-from-bottom-1">
+                  <p className="text-sm font-medium text-blue-700">
+                    <span className="font-bold">{selectedIds.size}</span> item{selectedIds.size !== 1 ? "s" : ""} selected
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm" variant="ghost" className="text-blue-700 hover:bg-blue-100 h-8 rounded-lg"
+                      onClick={() => setSelectedIds(new Set())}
+                    >
+                      Deselect All
+                    </Button>
+                    <div className="w-px h-4 bg-blue-200 mx-1" />
+                    <Button
+                      size="sm" className="bg-white text-[#1e3a5f] hover:bg-blue-100 h-8 rounded-lg shadow-sm border border-blue-100"
+                      disabled={actionLoading !== null}
+                      onClick={() => handleBulkAction("publish")}
+                    >
+                      {actionLoading === "publish" ? "…" : "Publish"}
+                    </Button>
+                    <Button
+                      size="sm" className="bg-white text-[#1e3a5f] hover:bg-blue-100 h-8 rounded-lg shadow-sm border border-blue-100"
+                      disabled={actionLoading !== null}
+                      onClick={() => handleBulkAction("archive")}
+                    >
+                      {actionLoading === "archive" ? "…" : "Archive"}
+                    </Button>
+                    <Button
+                      size="sm" className="bg-red-500 text-white hover:bg-red-600 h-8 rounded-lg shadow-sm border-none"
+                      disabled={actionLoading !== null}
+                      onClick={() => handleBulkAction("delete")}
+                    >
+                      {actionLoading === "delete" ? "…" : "Delete"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {section === "categories" && <CategoriesPanel />}
+        {section === "media" && <MediaLibraryPanel />}
+        {section === "navigation" && (
+          <div className="max-w-3xl space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold">Navigation Builder</h2>
+                <p className="text-sm text-muted-foreground">Manage your menus as structured content items of type "nav"</p>
+              </div>
+              <Button
+                className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white"
+                onClick={() => {
+                  setEditingId(null);
+                  setFormData({ ...EMPTY_FORM, type: "nav" });
+                  setFormOpen(true);
+                }}
+              >
+                <Plus size={16} /> Create New Menu
+              </Button>
+            </div>
+            {/* Show only 'nav' items in a simplified list */}
+            {loading ? <Skeleton className="h-32 rounded-xl" /> : (
+              <div className="bg-white rounded-xl border divide-y overflow-hidden">
+                {items.filter(i => i.type === "nav").map(item => (
+                  <div key={item.id} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 group">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center text-indigo-700 shrink-0">
+                        <Navigation size={14} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{item.title}</p>
+                        <p className="text-[10px] text-muted-foreground uppercase font-semibold">Slug: {item.slug}</p>
+                      </div>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(item)} className="h-8 rounded-lg">Edit Menu</Button>
+                  </div>
+                ))}
+                {items.filter(i => i.type === "nav").length === 0 && (
+                  <div className="py-12 text-center text-muted-foreground text-sm">No navigation menus created yet.</div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {section === "settings" && (
+          <div className="max-w-2xl bg-white rounded-xl border p-8 shadow-sm space-y-8">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold">CMS Engine Settings</h2>
+              <p className="text-sm text-muted-foreground">Configure global defaults and editor preferences</p>
+            </div>
+
+            <div className="space-y-6">
+              <div className="flex items-center justify-between pb-4 border-b">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">Automatic Backups</p>
+                  <p className="text-[11px] text-muted-foreground">Automatically create snapshots when saving content</p>
+                </div>
+                <Switch checked disabled />
+              </div>
+              <div className="flex items-center justify-between pb-4 border-b">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">Enhanced Caching</p>
+                  <p className="text-[11px] text-muted-foreground">Optimize delivery of public content via global CDN</p>
+                </div>
+                <Switch defaultChecked />
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">Markdown Live Preview</p>
+                  <p className="text-[11px] text-muted-foreground">See rendered output in real-time as you type</p>
+                </div>
+                <Switch defaultChecked />
+              </div>
+            </div>
+
+            <div className="pt-4">
+              <Button variant="outline" className="w-full text-red-500 hover:text-red-600 hover:bg-red-50 border-red-100">Reset CMS Engine Defaults</Button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Item Form Dialog */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-5xl h-[90vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl">
+          <div className="bg-[#1e3a5f] text-white p-6 shrink-0 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
+                <Edit2 size={20} />
+              </div>
+              <div>
+                <DialogTitle className="text-xl font-bold">{editingId ? "Edit Content" : "Create New Content"}</DialogTitle>
+                <p className="text-blue-200 text-xs mt-0.5 font-medium">Drafting for your audience</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" onClick={() => setFormOpen(false)} className="text-white hover:bg-white/10 h-9 px-3">Discard</Button>
+              <Button onClick={handleSave} disabled={saving} className="bg-white text-[#1e3a5f] hover:bg-blue-50 h-9 px-6 font-bold shadow-lg shadow-white/5">
+                {saving ? "Saving…" : (editingId ? "Save Changes" : "Create Item")}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex-1 flex overflow-hidden bg-[#f8fafc]">
+            {/* Left Col: Main Body */}
+            <div className="flex-1 overflow-y-auto p-6 lg:p-10 border-r custom-scrollbar">
+              <div className="max-w-3xl mx-auto space-y-8">
+                {/* Type Selection */}
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 p-1 bg-gray-100 rounded-xl">
+                  {Object.entries(TYPE_META).map(([id, m]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, type: id as any })}
+                      className={`flex flex-col items-center justify-center py-2.5 rounded-lg transition-all ${
+                        formData.type === id ? "bg-white shadow-sm text-[#1e3a5f]" : "text-gray-500 hover:bg-white/50"
+                      }`}
+                    >
+                      <m.icon size={18} className={formData.type === id ? m.color : "text-gray-400"} />
+                      <span className="text-[9px] font-bold mt-1 uppercase tracking-tight">{m.label.split(" ")[0]}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Primary Fields */}
+                <div className="space-y-6">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1">Title <span className="text-red-500">*</span></Label>
+                    <Input
+                      placeholder="Enter a compelling title…"
+                      className="text-lg font-bold h-12 border-none shadow-sm focus-visible:ring-1 focus-visible:ring-[#1e3a5f]/20 rounded-xl px-4"
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    />
+                  </div>
+
+                  {formData.type === "faq" ? (
+                    <FaqEditor value={formData.body} onChange={(v) => setFormData({ ...formData, body: v })} />
+                  ) : formData.type === "nav" ? (
+                    <NavLinkEditor value={formData.body} onChange={(v) => setFormData({ ...formData, body: v })} />
+                  ) : (
+                    <div className="space-y-2">
+                      <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1">Main Content</Label>
+                      <div className="bg-white rounded-2xl shadow-sm border overflow-hidden min-h-[400px] flex flex-col">
+                        <RichMarkdownEditor
+                          content={formData.body}
+                          onChange={(v) => setFormData({ ...formData, body: v })}
+                          placeholder="Tell your story using markdown…"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {formData.type !== "faq" && formData.type !== "nav" && (
+                    <div className="space-y-2">
+                      <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1">Excerpt / Summary</Label>
+                      <Textarea
+                        placeholder="Write a brief summary for previews…"
+                        className="resize-none h-24 border-none shadow-sm focus-visible:ring-1 focus-visible:ring-[#1e3a5f]/20 rounded-xl p-4 bg-white"
+                        value={formData.excerpt}
+                        onChange={(e) => setFormData({ ...formData, excerpt: e.target.value })}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Col: Settings */}
+            <aside className="w-80 bg-white border-l overflow-y-auto p-6 shrink-0 custom-scrollbar">
+              <div className="space-y-8">
+                {/* Publishing Info */}
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Category</Label>
+                    <Select value={formData.categoryId} onValueChange={(v) => setFormData({ ...formData, categoryId: v })}>
+                      <SelectTrigger className="h-10 rounded-xl bg-gray-50 border-none">
+                        <SelectValue placeholder="Select Category" />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-none shadow-xl">
+                        <SelectItem value="none">None</SelectItem>
+                        {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Author</Label>
+                    <Input
+                      placeholder="Writer's name…"
+                      className="h-10 rounded-xl bg-gray-50 border-none"
+                      value={formData.author}
+                      onChange={(e) => setFormData({ ...formData, author: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Tags</Label>
+                    <Input
+                      placeholder="Separate with commas…"
+                      className="h-10 rounded-xl bg-gray-50 border-none"
+                      value={formData.tags}
+                      onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between py-2 px-1">
+                    <div className="space-y-0.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Featured</Label>
+                      <p className="text-[10px] text-muted-foreground italic">Highlight on landing page</p>
+                    </div>
+                    <Switch
+                      checked={formData.isFeatured}
+                      onCheckedChange={(v) => setFormData({ ...formData, isFeatured: v })}
+                    />
+                  </div>
+                </div>
+
+                {/* Media */}
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Cover Image URL</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="https://…"
+                        className="h-10 rounded-xl bg-gray-50 border-none flex-1 text-xs"
+                        value={formData.coverImageUrl}
+                        onChange={(e) => setFormData({ ...formData, coverImageUrl: e.target.value })}
+                      />
+                      <Button
+                        type="button" variant="outline" size="sm" className="h-10 w-10 p-0 rounded-xl shrink-0"
+                        onClick={() => { setMediaPickerTarget("coverImageUrl"); setMediaPickerOpen(true); }}
+                      >
+                        <ImageIcon size={16} />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* SEO */}
+                <div className="space-y-4 pt-4 border-t">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">SEO & Meta Tags</p>
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold">Meta Title</Label>
+                    <Input
+                      className="h-9 rounded-xl bg-gray-50 border-none text-xs"
+                      value={formData.metaTitle}
+                      onChange={(e) => setFormData({ ...formData, metaTitle: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-[10px] font-bold">Meta Description</Label>
+                    <Textarea
+                      className="h-20 rounded-xl bg-gray-50 border-none text-xs resize-none p-3"
+                      value={formData.metaDescription}
+                      onChange={(e) => setFormData({ ...formData, metaDescription: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -2397,17 +2129,37 @@ export default function CMSPage() {
         onProceed={handleMappingProceed}
         onCancel={() => setCsvMappingOpen(false)}
       />
-      {/* Import Progress Dialog — shown as soon as import kicks off */}
-      <Dialog open={importing || importProgress !== null} onOpenChange={() => {}}>
+      {/* Import Progress Dialog — shown during upload, preparing, and row-processing phases */}
+      <Dialog open={importing || uploadPct !== null || importProgress !== null} onOpenChange={() => {}}>
         <DialogContent className="max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Upload size={16} className="text-[#1e3a5f]" /> Importing CSV…
+              <Upload size={16} className="text-[#1e3a5f]" />
+              {uploadPct !== null ? "Uploading CSV…" : "Importing CSV…"}
             </DialogTitle>
           </DialogHeader>
 
-          {/* ── Indeterminate phase: file read + HTTP request before first SSE event ── */}
-          {importing && !importProgress && (
+          {/* Phase 1: Upload phase — show before SSE starts */}
+          {uploadPct !== null && (
+            <div className="space-y-4 py-1">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Uploading file…</span>
+                  <span className="font-semibold text-[#1e3a5f]">{uploadPct}%</span>
+                </div>
+                <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300 bg-[#1e3a5f]"
+                    style={{ width: `${uploadPct}%` }}
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground text-center">Row processing will begin once the upload completes.</p>
+            </div>
+          )}
+
+          {/* Phase 2: Preparing phase — file read + HTTP request before first SSE event */}
+          {importing && !importProgress && uploadPct === null && (
             <div className="space-y-3 py-1">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
@@ -2421,26 +2173,34 @@ export default function CMSPage() {
             </div>
           )}
 
-          {/* ── Determinate phase: SSE events are flowing ── */}
+          {/* Phase 3: Row-processing phase — SSE progress events */}
           {importProgress && (
             <div className="space-y-4 py-1">
-              {/* Progress bar */}
+              {/* Progress bar — indeterminate when total is unknown (total=0) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
-                    {importProgress.current} of {importProgress.total} rows processed
+                    {importProgress.current} row{importProgress.current !== 1 ? "s" : ""} processed
                   </span>
-                  <span className="font-semibold text-[#1e3a5f]">
-                    {importProgress.total > 0 ? Math.round((importProgress.current / importProgress.total) * 100) : 0}%
-                  </span>
+                  {importProgress.total > 0 && (
+                    <span className="font-semibold text-[#1e3a5f]">{Math.round((importProgress.current / importProgress.total) * 100)}%</span>
+                  )}
+                  {importProgress.total === 0 && (
+                    <span className="font-semibold text-[#1e3a5f] text-xs">processing…</span>
+                  )}
                 </div>
                 <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-300 bg-[#1e3a5f]"
-                    style={{ width: importProgress.total > 0 ? `${(importProgress.current / importProgress.total) * 100}%` : "0%" }}
-                  />
+                  {importProgress.total > 0 ? (
+                    <div
+                      className="h-full rounded-full transition-all duration-300 bg-[#1e3a5f]"
+                      style={{ width: `${(importProgress.current / importProgress.total) * 100}%` }}
+                    />
+                  ) : (
+                    <div className="h-full rounded-full bg-[#1e3a5f] animate-pulse" style={{ width: "100%" }} />
+                  )}
                 </div>
               </div>
+
               {/* Live counters */}
               <div className="grid grid-cols-3 gap-2">
                 <div className="bg-green-50 border border-green-200 rounded-lg p-2.5 text-center">
@@ -2553,5 +2313,52 @@ export default function CMSPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function Circle({ className, ...props }: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <circle cx="12" cy="12" r="10" />
+    </svg>
+  );
+}
+
+function Spinner({ size = 16, className = "" }) {
+  return (
+    <svg
+      className={`animate-spin ${className}`}
+      xmlns="http://www.w3.org/2000/svg"
+      fill="none"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+    >
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="4"
+      ></circle>
+      <path
+        className="opacity-75"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+      ></path>
+    </svg>
   );
 }
