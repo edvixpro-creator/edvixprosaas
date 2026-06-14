@@ -982,18 +982,21 @@ export default function CMSPage() {
   // Import / Export
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
-  const importAbortRef = useRef<AbortController | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [duplicateStrategy, setDuplicateStrategy] = useState<"overwrite" | "skip" | "always-create">("overwrite");
   const [importProgress, setImportProgress] = useState<{
     current: number;
     total: number;
     created: number;
     updated: number;
-    errors: { row: number; field?: string; message: string }[];
+    errors: { row: number; message: string }[];
   } | null>(null);
   const [importResult, setImportResult] = useState<{
     created: number;
-    updated: number;
-    errors: { row: number; field?: string; message: string }[];
+    updatedById: number;
+    updatedBySlug: number;
+    skipped: number;
+    errors: { row: number; message: string }[];
   } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const importedCsvRef = useRef<{ headers: string[]; rows: string[][] } | null>(null);
@@ -1291,12 +1294,6 @@ export default function CMSPage() {
   }
 
   // ── Import ─────────────────────────────────────────────────────────────────
-  function handleCancelImport() {
-    if (importAbortRef.current) {
-      importAbortRef.current.abort();
-      importAbortRef.current = null;
-    }
-  }
 
   // Minimal client-side CSV header parser (first row only)
   function parseFirstCsvRow(text: string): string[] {
@@ -1396,18 +1393,15 @@ export default function CMSPage() {
     return outputRows.join("\n");
   }
 
-  // Core SSE import runner — called after mapping is confirmed
+  // Core SSE import runner — called after column mapping is confirmed
   async function runCsvImport(transformedCsv: string) {
     setImporting(true);
     setImportProgress(null);
-    const controller = new AbortController();
-    importAbortRef.current = controller;
     try {
-      const r = await fetch("/api/cms/content/import", {
+      const r = await fetch(`/api/cms/content/import?duplicateStrategy=${duplicateStrategy}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csv: transformedCsv }),
-        signal: controller.signal,
       });
 
       const contentType = r.headers.get("content-type") ?? "";
@@ -1421,7 +1415,6 @@ export default function CMSPage() {
       const reader = r.body!.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let lastProgress: { current: number; total: number; created: number; updated: number } = { current: 0, total: 0, created: 0, updated: 0 };
 
       const parseEvents = (chunk: string) => {
         buffer += chunk;
@@ -1439,21 +1432,12 @@ export default function CMSPage() {
           try {
             const payload = JSON.parse(dataStr);
             if (event === "start") {
-              lastProgress = { current: 0, total: payload.total, created: 0, updated: 0 };
               setImportProgress({ current: 0, total: payload.total, created: 0, updated: 0, errors: [] });
             } else if (event === "progress") {
-              lastProgress = { current: payload.current, total: payload.total, created: payload.created, updated: payload.updated };
               setImportProgress({ current: payload.current, total: payload.total, created: payload.created, updated: payload.updated, errors: payload.errors });
             } else if (event === "done") {
               setImportProgress(null);
-              setImportResult({ created: payload.created, updated: payload.updated, errors: payload.errors });
-              fetchItems();
-            } else if (event === "cancelled") {
-              setImportProgress(null);
-              toast({
-                title: "Import cancelled",
-                description: `Stopped after ${payload.current} of ${payload.total} rows — ${payload.created} created, ${payload.updated} updated.`,
-              });
+              setImportResult({ created: payload.created, updatedById: payload.updatedById ?? 0, updatedBySlug: payload.updatedBySlug ?? 0, skipped: payload.skipped ?? 0, errors: payload.errors });
               fetchItems();
             } else if (event === "error") {
               setImportProgress(null);
@@ -1465,36 +1449,18 @@ export default function CMSPage() {
         }
       };
 
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          parseEvents(decoder.decode(value, { stream: true }));
-        }
-        // Flush any remaining buffer
-        if (buffer.trim()) parseEvents("\n\n");
-      } catch (readErr: any) {
-        if (readErr?.name === "AbortError") {
-          // AbortController fired — server will detect close and stop; show a toast
-          setImportProgress(null);
-          toast({
-            title: "Import cancelled",
-            description: `Stopped after ${lastProgress.current} of ${lastProgress.total} rows — ${lastProgress.created} created, ${lastProgress.updated} updated.`,
-          });
-          fetchItems();
-        } else {
-          throw readErr;
-        }
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parseEvents(decoder.decode(value, { stream: true }));
       }
-    } catch (err: any) {
-      if (err?.name !== "AbortError") {
-        setImportProgress(null);
-        toast({ title: "Import failed", description: String(err), variant: "destructive" });
-      }
-    } finally {
-      importAbortRef.current = null;
-      setImporting(false);
+      // Flush any remaining buffer
+      if (buffer.trim()) parseEvents("\n\n");
+    } catch (err) {
+      setImportProgress(null);
+      toast({ title: "Import failed", description: String(err), variant: "destructive" });
     }
+    setImporting(false);
   }
 
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1564,9 +1530,8 @@ export default function CMSPage() {
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-sm"
-            onClick={() => importFileRef.current?.click()}
+            onClick={() => setImportDialogOpen(true)}
             disabled={importing}
-            title="Import CSV — rows without an id create new items; rows with a matching id update existing ones"
           >
             <Upload size={13} />
             {importing ? "Importing…" : "Import CSV"}
@@ -2384,7 +2349,46 @@ export default function CMSPage() {
         onRestored={fetchItems}
       />
 
-      {/* CSV Column Mapping Dialog */}
+      {/* Pre-import Options Dialog — user picks duplicate strategy, then triggers file picker */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload size={16} className="text-[#1e3a5f]" /> Import CSV
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-1">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">When a title already exists</Label>
+              <div className="space-y-2">
+                {([
+                  { value: "overwrite", label: "Overwrite (update matched by slug)", desc: "Updates the existing item with the same title slug." },
+                  { value: "skip", label: "Skip duplicates", desc: "Leaves existing items untouched; only inserts truly new ones." },
+                  { value: "always-create", label: "Always create", desc: "Inserts every row as a new item, even if a duplicate exists." },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setDuplicateStrategy(opt.value)}
+                    className={`w-full text-left rounded-xl border px-3 py-2.5 transition-colors ${duplicateStrategy === opt.value ? "border-[#1e3a5f] bg-blue-50" : "border-gray-200 hover:border-gray-300"}`}
+                  >
+                    <p className={`text-sm font-medium ${duplicateStrategy === opt.value ? "text-[#1e3a5f]" : "text-gray-800"}`}>{opt.label}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(false)}>Cancel</Button>
+            <Button size="sm" className="gap-1.5" onClick={() => { setImportDialogOpen(false); importFileRef.current?.click(); }}>
+              <Upload size={13} /> Choose File &amp; Import
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* CSV Column Mapping Dialog — shown after file is chosen, before upload begins */}
       <CsvColumnMappingDialog
         open={csvMappingOpen}
         sourceHeaders={csvSourceHeaders}
@@ -2393,7 +2397,6 @@ export default function CMSPage() {
         onProceed={handleMappingProceed}
         onCancel={() => setCsvMappingOpen(false)}
       />
-
       {/* Import Progress Dialog — shown while import is in flight */}
       <Dialog open={importProgress !== null} onOpenChange={() => {}}>
         <DialogContent className="max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
@@ -2453,17 +2456,6 @@ export default function CMSPage() {
                   </div>
                 </div>
               )}
-              {/* Cancel button */}
-              <div className="flex justify-end pt-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5 text-sm border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                  onClick={handleCancelImport}
-                >
-                  <X size={13} /> Cancel Import
-                </Button>
-              </div>
             </div>
           )}
         </DialogContent>
@@ -2480,47 +2472,45 @@ export default function CMSPage() {
           {importResult && (
             <div className="flex-1 overflow-y-auto space-y-4 py-1">
               {/* Summary */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-green-50 border border-green-200 rounded-xl p-3 flex items-center gap-2.5">
-                  <CheckCircle2 size={18} className="text-green-600 shrink-0" />
-                  <div>
-                    <p className="text-lg font-bold leading-none text-green-700">{importResult.created + importResult.updated}</p>
-                    <p className="text-[11px] text-green-600 mt-0.5">
-                      {importResult.created} created · {importResult.updated} updated
-                    </p>
-                  </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-green-50 border border-green-200 rounded-xl p-3 flex flex-col gap-0.5">
+                  <p className="text-lg font-bold leading-none text-green-700">{importResult.created}</p>
+                  <p className="text-[11px] text-green-600">created (new)</p>
                 </div>
-                <div className={`rounded-xl p-3 flex items-center gap-2.5 border ${importResult.errors.length > 0 ? "bg-red-50 border-red-200" : "bg-gray-50 border-gray-200"}`}>
-                  <AlertCircle size={18} className={importResult.errors.length > 0 ? "text-red-600 shrink-0" : "text-gray-400 shrink-0"} />
-                  <div>
-                    <p className={`text-lg font-bold leading-none ${importResult.errors.length > 0 ? "text-red-700" : "text-gray-500"}`}>{importResult.errors.length}</p>
-                    <p className={`text-[11px] mt-0.5 ${importResult.errors.length > 0 ? "text-red-600" : "text-gray-400"}`}>
-                      {importResult.errors.length === 1 ? "row error" : "row errors"}
-                    </p>
-                  </div>
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-col gap-0.5">
+                  <p className="text-lg font-bold leading-none text-blue-700">{importResult.updatedById + importResult.updatedBySlug}</p>
+                  <p className="text-[11px] text-blue-600">
+                    updated
+                    {importResult.updatedBySlug > 0 && (
+                      <> · {importResult.updatedBySlug} by slug</>
+                    )}
+                  </p>
+                </div>
+                <div className={`rounded-xl p-3 flex flex-col gap-0.5 border ${importResult.errors.length > 0 ? "bg-red-50 border-red-200" : "bg-gray-50 border-gray-200"}`}>
+                  <p className={`text-lg font-bold leading-none ${importResult.errors.length > 0 ? "text-red-700" : "text-gray-500"}`}>{importResult.errors.length}</p>
+                  <p className={`text-[11px] ${importResult.errors.length > 0 ? "text-red-600" : "text-gray-400"}`}>
+                    {importResult.errors.length === 1 ? "row error" : "row errors"}
+                  </p>
                 </div>
               </div>
+              {importResult.skipped > 0 && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3 flex items-center gap-2.5">
+                  <AlertCircle size={15} className="text-yellow-600 shrink-0" />
+                  <p className="text-sm text-yellow-800">
+                    <span className="font-semibold">{importResult.skipped}</span> {importResult.skipped === 1 ? "row" : "rows"} skipped — title already exists (matched by slug)
+                  </p>
+                </div>
+              )}
               {/* Errors */}
               {importResult.errors.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                    Row Errors — fix these in your CSV and re-import
-                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Row Errors</p>
                   <div className="border rounded-xl divide-y overflow-hidden">
                     {importResult.errors.map((err, i) => (
-                      <div key={i} className="flex items-start gap-2.5 px-3 py-2.5 bg-red-50/50">
+                      <div key={i} className="flex items-start gap-2.5 px-3 py-2 bg-red-50/50">
                         <AlertCircle size={13} className="text-red-500 shrink-0 mt-0.5" />
-                        <span className="text-xs leading-relaxed">
-                          <span className="font-semibold text-red-700">Row {err.row}</span>
-                          {err.field && (
-                            <>
-                              {" · "}
-                              <code className="bg-red-100 text-red-800 rounded px-1 py-0.5 font-mono text-[10px]">
-                                {err.field}
-                              </code>
-                            </>
-                          )}
-                          <span className="text-gray-500 mx-1">—</span>
+                        <span className="text-xs">
+                          <span className="font-semibold text-red-700">Row {err.row}:</span>{" "}
                           <span className="text-gray-700">{err.message}</span>
                         </span>
                       </div>

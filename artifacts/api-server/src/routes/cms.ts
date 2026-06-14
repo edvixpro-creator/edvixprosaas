@@ -441,12 +441,21 @@ router.get("/cms/content/export", requireAuth, requirePlatformOwner, async (req,
 });
 
 // POST /cms/content/import — bulk create/update from CSV (streams SSE progress)
+// ?duplicateStrategy=overwrite (default) | skip | always-create
 router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req, res): Promise<void> => {
   const { csv } = req.body ?? {};
   if (typeof csv !== "string" || !csv.trim()) {
     res.status(400).json({ error: "csv string is required" });
     return;
   }
+
+  const rawStrategy = (req.query.duplicateStrategy as string | undefined) ?? "overwrite";
+  const validStrategies = ["overwrite", "skip", "always-create"];
+  if (!validStrategies.includes(rawStrategy)) {
+    res.status(400).json({ error: `duplicateStrategy must be one of: ${validStrategies.join(", ")}` });
+    return;
+  }
+  const duplicateStrategy = rawStrategy as "overwrite" | "skip" | "always-create";
 
   const allRows = parseCsv(csv.trim());
   if (allRows.length < 2) {
@@ -482,7 +491,9 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
     const total = dataRows.length;
     const errors: { row: number; field?: string; message: string }[] = [];
     let created = 0;
-    let updated = 0;
+    let updatedById = 0;
+    let updatedBySlug = 0;
+    let skipped = 0;
 
     const VALID_TYPES = ["post", "article", "announcement", "testimonial", "page", "faq", "nav"];
     const VALID_STATUSES = ["draft", "published", "archived", "scheduled"];
@@ -493,14 +504,14 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
     for (let i = 0; i < dataRows.length; i++) {
       // Exit early if client disconnected
       if (cancelled) {
-        send("cancelled", { current: i, total, created, updated, errors });
+        send("cancelled", { current: i, total, created, updated: updatedById + updatedBySlug, skipped, errors });
         return;
       }
       const row = dataRows[i];
       const rowNum = i + 2; // 1-indexed, accounting for header
 
       // Collect all field-level errors for this row before skipping
-      const rowErrors: { field: string; message: string }[] = [];
+      const rowErrors: { field?: string; message: string }[] = [];
 
       const title = get(row, "title");
       if (!title) {
@@ -548,7 +559,7 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
         for (const re of rowErrors) {
           errors.push({ row: rowNum, field: re.field, message: re.message });
         }
-        send("progress", { current: i + 1, total, created, updated, errors });
+        send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
         continue;
       }
 
@@ -563,8 +574,17 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
       const metaDescription = get(row, "metadescription") || get(row, "metaDescription") || "";
       const ogImageUrl = get(row, "ogimageurl") || get(row, "ogImageUrl") || "";
       const canonicalUrl = get(row, "canonicalurl") || get(row, "canonicalUrl") || "";
+      const titleSlug = slugify(title);
+
+      const updatePayload = {
+        title, type: type as any, status: status as any, body, author, excerpt,
+        tags, categoryId: categoryId || null, coverImageUrl: coverImageUrl || null,
+        metaTitle, metaDescription, ogImageUrl, canonicalUrl,
+        isFeatured, sortOrder, slug: titleSlug, updatedAt: new Date(),
+      };
 
       try {
+        // 1. Try match by explicit id first
         if (existingId) {
           const [existing] = await db
             .select({ id: cmsContentTable.id })
@@ -572,35 +592,52 @@ router.post("/cms/content/import", requireAuth, requirePlatformOwner, async (req
             .where(eq(cmsContentTable.id, existingId));
 
           if (existing) {
-            await db.update(cmsContentTable).set({
-              title, type: type as any, status: status as any, body, author, excerpt,
-              tags, categoryId: categoryId || null, coverImageUrl: coverImageUrl || null,
-              metaTitle, metaDescription, ogImageUrl, canonicalUrl,
-              isFeatured, sortOrder, slug: slugify(title), updatedAt: new Date(),
-            }).where(eq(cmsContentTable.id, existingId));
-            updated++;
-            send("progress", { current: i + 1, total, created, updated, errors });
+            await db.update(cmsContentTable).set(updatePayload).where(eq(cmsContentTable.id, existingId));
+            updatedById++;
+            send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
             continue;
           }
         }
 
+        // 2. No id match — check for a slug collision (same title slug = likely same content)
+        if (duplicateStrategy !== "always-create") {
+          const [slugMatch] = await db
+            .select({ id: cmsContentTable.id })
+            .from(cmsContentTable)
+            .where(eq(cmsContentTable.slug, titleSlug));
+
+          if (slugMatch) {
+            if (duplicateStrategy === "skip") {
+              skipped++;
+              send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+              continue;
+            }
+            // overwrite: update the matched row
+            await db.update(cmsContentTable).set(updatePayload).where(eq(cmsContentTable.id, slugMatch.id));
+            updatedBySlug++;
+            send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
+            continue;
+          }
+        }
+
+        // 3. No match found (or always-create) — insert a new row
         await db.insert(cmsContentTable).values({
-          type: type as any, title, slug: slugify(title), body, author, excerpt,
+          type: type as any, title, slug: titleSlug, body, author, excerpt,
           tags, categoryId: categoryId || null, coverImageUrl: coverImageUrl || null,
           metaTitle, metaDescription, ogImageUrl, canonicalUrl,
           isFeatured, sortOrder, status: status as any,
           publishedAt: status === "published" ? new Date() : null,
         });
         created++;
-        send("progress", { current: i + 1, total, created, updated, errors });
+        send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
       } catch (rowErr) {
         console.error(`CMS import row ${rowNum}:`, rowErr);
         errors.push({ row: rowNum, field: "categoryId", message: "Database error — check that categoryId is a valid existing category UUID" });
-        send("progress", { current: i + 1, total, created, updated, errors });
+        send("progress", { current: i + 1, total, created, updated: updatedById + updatedBySlug, skipped, errors });
       }
     }
 
-    send("done", { created, updated, errors });
+    send("done", { created, updatedById, updatedBySlug, skipped, errors });
   } catch (err) {
     console.error(err);
     send("error", { message: "Import failed unexpectedly" });
