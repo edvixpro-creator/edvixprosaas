@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "wouter";
+import { listPublishedContent, type CmsItem } from "@/lib/cms";
 const edvixproLogo = `${import.meta.env.BASE_URL}edvixpro-logo.png`;
 import dashImg1 from "@assets/Screenshot_2026-06-12_at_12.29.51_AM_1781206894849.png";
 import dashImg2 from "@assets/Screenshot_2026-06-12_at_12.38.04_AM_1781206894851.png";
@@ -57,6 +59,7 @@ function FadeIn({ children, delay = 0, className = "" }: { children: React.React
 function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [navItems, setNavItems] = useState<CmsItem[]>([]);
 
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 20);
@@ -64,7 +67,13 @@ function Navbar() {
     return () => window.removeEventListener("scroll", fn);
   }, []);
 
-  const links = ["Features", "AI Tools", "Portals", "Pricing", "About"];
+  useEffect(() => {
+    listPublishedContent("nav").then(items =>
+      setNavItems(items.sort((a, b) => a.sortOrder - b.sortOrder))
+    );
+  }, []);
+
+  const staticLinks = ["Features", "AI Tools", "Portals", "Pricing", "About"];
 
   return (
     <motion.nav
@@ -78,12 +87,24 @@ function Navbar() {
           <img src={edvixproLogo} alt="EdvixPro" style={{ width: 180, height: "auto" }} />
         </a>
         <div className="hidden md:flex items-center gap-8">
-          {links.map(l => (
+          {staticLinks.map(l => (
             <a key={l} href={`#${l.toLowerCase().replace(" ", "-")}`}
               className="text-sm font-medium text-slate-600 hover:text-[#1e3a5f] transition-colors">
               {l}
             </a>
           ))}
+          {navItems.map(item => (
+            <a
+              key={item.id}
+              href={item.canonicalUrl || item.slug ? (item.canonicalUrl || `#${item.slug}`) : "#"}
+              className="text-sm font-medium text-slate-600 hover:text-[#1e3a5f] transition-colors"
+              target={item.canonicalUrl?.startsWith("http") ? "_blank" : undefined}
+              rel={item.canonicalUrl?.startsWith("http") ? "noopener noreferrer" : undefined}
+            >
+              {item.title}
+            </a>
+          ))}
+          <Link href="/blog" className="text-sm font-medium text-slate-600 hover:text-[#1e3a5f] transition-colors">Blog</Link>
         </div>
         <div className="hidden md:flex items-center gap-3">
           <a href="#" className="text-sm font-medium text-slate-600 hover:text-[#1e3a5f] transition-colors px-4 py-2">Log in</a>
@@ -105,10 +126,23 @@ function Navbar() {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
           >
-            {links.map(l => (
+            {staticLinks.map(l => (
               <a key={l} href={`#${l.toLowerCase().replace(" ", "-")}`}
                 className="block text-sm font-medium text-slate-600 py-1" onClick={() => setOpen(false)}>{l}</a>
             ))}
+            {navItems.map(item => (
+              <a
+                key={item.id}
+                href={item.canonicalUrl || item.slug ? (item.canonicalUrl || `#${item.slug}`) : "#"}
+                className="block text-sm font-medium text-slate-600 py-1"
+                onClick={() => setOpen(false)}
+                target={item.canonicalUrl?.startsWith("http") ? "_blank" : undefined}
+                rel={item.canonicalUrl?.startsWith("http") ? "noopener noreferrer" : undefined}
+              >
+                {item.title}
+              </a>
+            ))}
+            <Link href="/blog" className="block text-sm font-medium text-slate-600 py-1" onClick={() => setOpen(false)}>Blog</Link>
             <div className="pt-2 flex flex-col gap-2">
               <a href="#" className="text-sm font-medium text-center py-2 border rounded-xl">Log in</a>
               <a href="#" className="text-sm font-semibold text-white text-center py-2 rounded-xl"
@@ -1077,8 +1111,184 @@ function FinalCTA() {
   );
 }
 
+/* ─── CMS Blog Preview ─── */
+function CmsBlogPreview() {
+  const [posts, setPosts] = useState<CmsItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    listPublishedContent("post").then(data => {
+      setPosts(data.slice(0, 3));
+      setLoading(false);
+    });
+  }, []);
+
+  if (!loading && posts.length === 0) return null;
+
+  return (
+    <section className="py-24 bg-slate-50">
+      <div className="max-w-7xl mx-auto px-6">
+        <FadeUp className="text-center mb-16">
+          <span className="inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-4"
+            style={{ background: `${NAV_PRIMARY}12`, color: NAV_PRIMARY }}>
+            From Our Blog
+          </span>
+          <h2 className="text-4xl font-black text-slate-900 mb-4">Latest insights & updates</h2>
+          <p className="text-slate-500 max-w-xl mx-auto">Expert guides, product news, and school management tips from the EdvixPro team.</p>
+        </FadeUp>
+
+        {loading ? (
+          <div className="grid md:grid-cols-3 gap-6">
+            {Array(3).fill(0).map((_, i) => (
+              <div key={i} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-pulse">
+                <div className="aspect-video bg-slate-100" />
+                <div className="p-6 space-y-3">
+                  <div className="h-4 bg-slate-100 rounded w-3/4" />
+                  <div className="h-4 bg-slate-100 rounded w-1/2" />
+                  <div className="h-3 bg-slate-100 rounded w-full" />
+                  <div className="h-3 bg-slate-100 rounded w-4/5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-3 gap-6">
+            {posts.map((post, i) => (
+              <FadeUp key={post.id} delay={i * 0.1}>
+                <Link href={`/blog/${post.id}`} className="group block bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden h-full">
+                    {post.coverImageUrl ? (
+                      <div className="aspect-video overflow-hidden bg-slate-100">
+                        <img src={post.coverImageUrl} alt={post.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                      </div>
+                    ) : (
+                      <div className="aspect-video flex items-center justify-center" style={{ background: `${NAV_PRIMARY}08` }}>
+                        <FileText size={36} style={{ color: `${NAV_PRIMARY}30` }} />
+                      </div>
+                    )}
+                    <div className="p-6">
+                      <h3 className="font-black text-slate-900 text-lg leading-snug mb-2 group-hover:text-[#1e3a5f] transition-colors line-clamp-2">
+                        {post.title}
+                      </h3>
+                      {post.excerpt && (
+                        <p className="text-sm text-slate-500 leading-relaxed line-clamp-2 mb-4">{post.excerpt}</p>
+                      )}
+                      <div className="flex items-center justify-between text-xs text-slate-400">
+                        <span>{post.author || "EdvixPro Team"}</span>
+                        {post.publishedAt && (
+                          <span>{new Date(post.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+                        )}
+                      </div>
+                    </div>
+                </Link>
+              </FadeUp>
+            ))}
+          </div>
+        )}
+
+        <FadeIn className="text-center mt-10">
+          <Link href="/blog" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold border-2 transition-all hover:-translate-y-0.5"
+            style={{ borderColor: NAV_PRIMARY, color: NAV_PRIMARY }}>
+            View all articles <ChevronRight size={14} />
+          </Link>
+        </FadeIn>
+      </div>
+    </section>
+  );
+}
+
+/* ─── CMS FAQ Section ─── */
+function CmsFaqSection() {
+  const [faqs, setFaqs] = useState<CmsItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    listPublishedContent("faq").then(data => {
+      setFaqs(data);
+      setLoading(false);
+    });
+  }, []);
+
+  if (!loading && faqs.length === 0) return null;
+
+  const toggleFaq = (id: string) => setOpen(prev => prev === id ? null : id);
+
+  return (
+    <section className="py-24 bg-white">
+      <div className="max-w-3xl mx-auto px-6">
+        <FadeUp className="text-center mb-14">
+          <span className="inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-4"
+            style={{ background: `${NAV_PRIMARY}12`, color: NAV_PRIMARY }}>
+            FAQ
+          </span>
+          <h2 className="text-4xl font-black text-slate-900 mb-4">Frequently asked questions</h2>
+          <p className="text-slate-500 max-w-xl mx-auto">Everything you need to know about EdvixPro. Can't find the answer? <a href="mailto:hello@edvixpro.com" className="underline" style={{ color: NAV_PRIMARY }}>Contact us</a>.</p>
+        </FadeUp>
+
+        {loading ? (
+          <div className="space-y-3">
+            {Array(5).fill(0).map((_, i) => (
+              <div key={i} className="h-14 bg-slate-100 rounded-xl animate-pulse" />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {faqs.map((faq, i) => (
+              <FadeUp key={faq.id} delay={i * 0.05}>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <button
+                    className="w-full text-left px-6 py-4 flex items-center justify-between gap-4 hover:bg-slate-50 transition-colors"
+                    onClick={() => toggleFaq(faq.id)}
+                    aria-expanded={open === faq.id}
+                  >
+                    <span className="font-semibold text-slate-900 text-sm leading-snug">{faq.title}</span>
+                    <ChevronDown
+                      size={16}
+                      className="shrink-0 transition-transform duration-300 text-slate-400"
+                      style={{ transform: open === faq.id ? "rotate(180deg)" : "rotate(0deg)" }}
+                    />
+                  </button>
+                  {open === faq.id && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.25 }}
+                    >
+                      <div className="px-6 pb-5 border-t border-slate-100 pt-4">
+                        {faq.body ? (
+                          <div className="text-sm text-slate-600 leading-relaxed prose prose-sm max-w-none"
+                            dangerouslySetInnerHTML={{ __html: faq.body }} />
+                        ) : (
+                          <p className="text-sm text-slate-600 leading-relaxed">{faq.excerpt}</p>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+              </FadeUp>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /* ─── Footer ─── */
 function Footer() {
+  const [navItems, setNavItems] = useState<CmsItem[]>([]);
+
+  useEffect(() => {
+    listPublishedContent("nav").then(items =>
+      setNavItems([...items].sort((a, b) => a.sortOrder - b.sortOrder))
+    );
+  }, []);
+
+  const staticFeatures = ["Student Management", "Fee & Accounting", "HR & Payroll", "Examination System", "AI Integration", "Affiliate Marketing"];
+  const staticCompany = ["About EdvixPro", "Careers", "Press Kit", "Partners", "Affiliate Program"];
+
   return (
     <footer className="bg-slate-900 text-white pt-16 pb-8">
       <div className="max-w-7xl mx-auto px-6">
@@ -1103,44 +1313,56 @@ function Footer() {
             </div>
           </div>
 
-          {/* Links */}
-          {[
-            {
-              title: "Features",
-              links: ["Student Management", "Fee & Accounting", "HR & Payroll", "Examination System", "AI Integration", "Affiliate Marketing"]
-            },
-            {
-              title: "Company",
-              links: ["About EdvixPro", "Blog & Updates", "Careers", "Press Kit", "Partners", "Affiliate Program"]
-            },
-            {
-              title: "Contact",
-              items: [
+          {/* Features column */}
+          <div>
+            <h4 className="font-bold text-sm mb-4 text-white">Features</h4>
+            <ul className="space-y-2.5">
+              {staticFeatures.map(l => (
+                <li key={l}><a href="#" className="text-sm text-slate-400 hover:text-white transition-colors">{l}</a></li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Company column — static links + CMS nav items + Blog */}
+          <div>
+            <h4 className="font-bold text-sm mb-4 text-white">Company</h4>
+            <ul className="space-y-2.5">
+              {staticCompany.map(l => (
+                <li key={l}><a href="#" className="text-sm text-slate-400 hover:text-white transition-colors">{l}</a></li>
+              ))}
+              {navItems.map(item => (
+                <li key={item.id}>
+                  <a
+                    href={item.canonicalUrl || (item.slug ? `#${item.slug}` : "#")}
+                    className="text-sm text-slate-400 hover:text-white transition-colors"
+                    target={item.canonicalUrl?.startsWith("http") ? "_blank" : undefined}
+                    rel={item.canonicalUrl?.startsWith("http") ? "noopener noreferrer" : undefined}
+                  >
+                    {item.title}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <Link href="/blog" className="text-sm text-slate-400 hover:text-white transition-colors">Blog &amp; Updates</Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Contact column */}
+          <div>
+            <h4 className="font-bold text-sm mb-4 text-white">Contact</h4>
+            <ul className="space-y-3">
+              {[
                 { icon: Phone, text: "+92 300 1234567" },
                 { icon: Mail, text: "hello@edvixpro.com" },
                 { icon: MapPin, text: "Lahore, Pakistan" },
-              ]
-            }
-          ].map((section) => (
-            <div key={section.title}>
-              <h4 className="font-bold text-sm mb-4 text-white">{section.title}</h4>
-              {"links" in section ? (
-                <ul className="space-y-2.5">
-                  {section.links.map(l => (
-                    <li key={l}><a href="#" className="text-sm text-slate-400 hover:text-white transition-colors">{l}</a></li>
-                  ))}
-                </ul>
-              ) : (
-                <ul className="space-y-3">
-                  {section.items!.map(({ icon: Icon, text }) => (
-                    <li key={text} className="flex items-center gap-2 text-sm text-slate-400">
-                      <Icon size={13} className="text-slate-500 shrink-0" /> {text}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))}
+              ].map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-2 text-sm text-slate-400">
+                  <Icon size={13} className="text-slate-500 shrink-0" /> {text}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         <div className="border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -1201,7 +1423,9 @@ export default function LandingPage() {
       <DashboardSection />
       <HowItWorks />
       <Testimonials />
+      <CmsBlogPreview />
       <Pricing />
+      <CmsFaqSection />
       <FinalCTA />
       <Footer />
     </div>

@@ -11,6 +11,29 @@ import {
 } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useCallback } from "react";
+
+interface CmsItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  excerpt: string;
+  author: string;
+  publishedAt: string | null;
+  coverImageUrl: string | null;
+  sortOrder: number;
+  viewCount: number;
+}
+
+async function fetchCmsAnnouncements(): Promise<CmsItem[]> {
+  try {
+    const res = await fetch("/api/public/cms/content?type=announcement");
+    if (!res.ok) return [];
+    return res.json();
+  } catch {
+    return [];
+  }
+}
 import { ModuleDisabledPage } from "@/components/portal";
 import { useModuleVisibility } from "@/contexts/module-visibility-context";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -409,6 +432,12 @@ export default function AnnouncementsPage() {
   const [formPublishAt, setFormPublishAt] = useState("");
   const [formError, setFormError] = useState("");
   const [expandedLogs, setExpandedLogs] = useState<Set<string>>(new Set());
+
+  const { data: cmsAnnouncements = [] } = useQuery<CmsItem[]>({
+    queryKey: ["cms-announcements-public"],
+    queryFn: fetchCmsAnnouncements,
+    staleTime: 5 * 60_000,
+  });
 
   const { data: serverReadData, isSuccess: serverReadLoaded } = useQuery<{ readIds: string[] }>({
     queryKey: ["portal-notification-read-ids", userId, schoolId],
@@ -887,6 +916,44 @@ export default function AnnouncementsPage() {
           title={readsModal.title}
           onClose={() => setReadsModal(null)}
         />
+      )}
+
+      {/* CMS Platform Announcements — visible to portal roles */}
+      {isPortalRole && cmsAnnouncements.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Globe size={15} className="text-[#1e3a5f]" />
+            <h2 className="text-sm font-semibold text-[#1e3a5f] uppercase tracking-wide">Platform Updates</h2>
+          </div>
+          {cmsAnnouncements.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-2xl border border-blue-100 bg-blue-50/40 p-5"
+            >
+              <div className="flex items-start gap-3">
+                <div className="shrink-0 mt-1 w-2 h-2 rounded-full bg-blue-400" />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between gap-2 mb-1 flex-wrap">
+                    <h3 className="font-bold text-base leading-tight text-foreground">{item.title}</h3>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold border px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border-blue-200">
+                      <Globe size={10} />
+                      Platform
+                    </span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted-foreground mb-2">
+                    {item.excerpt || item.body}
+                  </p>
+                  {item.publishedAt && (
+                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <Clock size={11} />
+                      {timeAgo(item.publishedAt)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
