@@ -740,6 +740,188 @@ function MediaLibraryPanel() {
   );
 }
 
+// ─── CSV Column Mapping Dialog ────────────────────────────────────────────────
+
+const TARGET_FIELDS: { field: string; label: string; required?: boolean }[] = [
+  { field: "title",           label: "Title",            required: true },
+  { field: "type",            label: "Type" },
+  { field: "status",          label: "Status" },
+  { field: "body",            label: "Body / Content" },
+  { field: "excerpt",         label: "Excerpt" },
+  { field: "author",          label: "Author" },
+  { field: "tags",            label: "Tags" },
+  { field: "id",              label: "ID (for updates)" },
+  { field: "categoryId",      label: "Category ID" },
+  { field: "coverImageUrl",   label: "Cover Image URL" },
+  { field: "metaTitle",       label: "Meta Title" },
+  { field: "metaDescription", label: "Meta Description" },
+  { field: "ogImageUrl",      label: "OG Image URL" },
+  { field: "canonicalUrl",    label: "Canonical URL" },
+  { field: "isFeatured",      label: "Is Featured" },
+  { field: "sortOrder",       label: "Sort Order" },
+];
+
+function normalizeColName(s: string) {
+  return s.toLowerCase().replace(/[\s_\-]+/g, "");
+}
+
+const FIELD_ALIASES: Record<string, string> = {
+  "posttitle":        "title",
+  "headline":         "title",
+  "name":             "title",
+  "content":          "body",
+  "text":             "body",
+  "bodycontent":      "body",
+  "description":      "excerpt",
+  "summary":          "excerpt",
+  "posttype":         "type",
+  "contenttype":      "type",
+  "publishstatus":    "status",
+  "state":            "status",
+  "writtenby":        "author",
+  "writer":           "author",
+  "keywords":         "tags",
+  "categories":       "categoryId",
+  "category":         "categoryId",
+  "featured":         "isFeatured",
+  "isfeatured":       "isFeatured",
+  "order":            "sortOrder",
+  "sort":             "sortOrder",
+  "coverimage":       "coverImageUrl",
+  "thumbnail":        "coverImageUrl",
+  "image":            "coverImageUrl",
+  "coverimageurl":    "coverImageUrl",
+  "ogimage":          "ogImageUrl",
+  "ogimageurl":       "ogImageUrl",
+  "canonical":        "canonicalUrl",
+  "canonicalurl":     "canonicalUrl",
+  "metatitle":        "metaTitle",
+  "seotitle":         "metaTitle",
+  "metadescription":  "metaDescription",
+  "seodescription":   "metaDescription",
+  "categoryid":       "categoryId",
+};
+
+function autoDetectMapping(sourceHeaders: string[]): Record<string, string> {
+  const mapping: Record<string, string> = {};
+  const used = new Set<string>();
+  for (const src of sourceHeaders) {
+    const norm = normalizeColName(src);
+    let matched = "";
+    const exact = TARGET_FIELDS.find(f => normalizeColName(f.field) === norm || normalizeColName(f.label) === norm);
+    if (exact && !used.has(exact.field)) {
+      matched = exact.field;
+    } else if (FIELD_ALIASES[norm] && !used.has(FIELD_ALIASES[norm])) {
+      matched = FIELD_ALIASES[norm];
+    }
+    if (matched) {
+      mapping[src] = matched;
+      used.add(matched);
+    } else {
+      mapping[src] = "skip";
+    }
+  }
+  return mapping;
+}
+
+function CsvColumnMappingDialog({
+  open,
+  sourceHeaders,
+  mapping,
+  onMappingChange,
+  onProceed,
+  onCancel,
+}: {
+  open: boolean;
+  sourceHeaders: string[];
+  mapping: Record<string, string>;
+  onMappingChange: (m: Record<string, string>) => void;
+  onProceed: () => void;
+  onCancel: () => void;
+}) {
+  const usedTargets = Object.values(mapping).filter(v => v !== "skip");
+  const titleMapped = Object.values(mapping).includes("title");
+
+  function setField(src: string, val: string) {
+    onMappingChange({ ...mapping, [src]: val });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
+      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Upload size={16} className="text-[#1e3a5f]" /> Map CSV Columns
+          </DialogTitle>
+          <p className="text-xs text-muted-foreground mt-1">
+            Your file has {sourceHeaders.length} column{sourceHeaders.length !== 1 ? "s" : ""}. Match each one to an import field, or mark it as <span className="font-medium">Skip</span> to ignore it.
+          </p>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto pr-1 space-y-2 py-1">
+          {/* Header row */}
+          <div className="grid grid-cols-2 gap-2 px-1 pb-1 border-b">
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">CSV Column (from file)</p>
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Map to field</p>
+          </div>
+
+          {sourceHeaders.map((src) => {
+            const val = mapping[src] ?? "skip";
+            return (
+              <div key={src} className="grid grid-cols-2 gap-2 items-center">
+                <div className="bg-gray-50 border rounded-lg px-3 py-2 min-w-0">
+                  <p className="text-xs font-mono truncate text-gray-700" title={src}>{src}</p>
+                </div>
+                <Select value={val} onValueChange={(v) => setField(src, v)}>
+                  <SelectTrigger className={`h-9 text-xs ${val === "skip" ? "text-muted-foreground" : "text-foreground font-medium"}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="skip" className="text-muted-foreground text-xs">— Skip this column —</SelectItem>
+                    {TARGET_FIELDS.map((f) => {
+                      const alreadyUsed = usedTargets.filter(v => v === f.field).length > 1
+                        || (usedTargets.includes(f.field) && mapping[src] !== f.field);
+                      return (
+                        <SelectItem
+                          key={f.field}
+                          value={f.field}
+                          disabled={alreadyUsed}
+                          className="text-xs"
+                        >
+                          {f.label}{f.required ? " *" : ""}{alreadyUsed ? " (already mapped)" : ""}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })}
+        </div>
+
+        {!titleMapped && (
+          <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-700 mt-1">
+            <AlertCircle size={13} className="shrink-0 mt-0.5 text-amber-500" />
+            <span><span className="font-semibold">Title</span> is required — map at least one column to Title to proceed.</span>
+          </div>
+        )}
+
+        <DialogFooter className="gap-2 pt-2">
+          <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button
+            size="sm"
+            className="bg-[#1e3a5f] hover:bg-[#162d4a] text-white gap-1.5"
+            disabled={!titleMapped}
+            onClick={onProceed}
+          >
+            <Upload size={13} /> Proceed with Import
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Settings Panel ───────────────────────────────────────────────────────────
 
 function SettingsPanel() {
@@ -814,6 +996,12 @@ export default function CMSPage() {
     errors: { row: number; field?: string; message: string }[];
   } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
+
+  // Column-mapping dialog
+  const [csvMappingOpen, setCsvMappingOpen] = useState(false);
+  const [csvRawText, setCsvRawText] = useState("");
+  const [csvSourceHeaders, setCsvSourceHeaders] = useState<string[]>([]);
+  const [csvColumnMapping, setCsvColumnMapping] = useState<Record<string, string>>({});
 
   // Categories
   const [categories, setCategories] = useState<Category[]>([]);
@@ -1072,24 +1260,118 @@ export default function CMSPage() {
     }
   }
 
-  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
+  // Minimal client-side CSV header parser (first row only)
+  function parseFirstCsvRow(text: string): string[] {
+    const cols: string[] = [];
+    let col = "";
+    let inQ = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQ) {
+        if (ch === '"') { if (text[i + 1] === '"') { col += '"'; i++; } else { inQ = false; } }
+        else { col += ch; }
+      } else {
+        if (ch === '"') { inQ = true; }
+        else if (ch === ",") { cols.push(col); col = ""; }
+        else if (ch === "\n" || ch === "\r") break;
+        else { col += ch; }
+      }
+    }
+    cols.push(col);
+    return cols.map(c => c.trim()).filter((_, i, arr) => i === 0 || arr[i] !== "" || i < arr.length - 1);
+  }
+
+  // RFC4180-compliant full CSV parser — handles multiline quoted cells, CRLF, doubled-quote escapes.
+  // Returns an array of rows, each row being an array of cell strings (no trimming of data).
+  function parseFullCsv(text: string): string[][] {
+    const rows: string[][] = [];
+    let cell = "";
+    let row: string[] = [];
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') { cell += '"'; i++; }
+          else { inQuotes = false; }
+        } else {
+          cell += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          row.push(cell); cell = "";
+        } else if (ch === "\n" || ch === "\r") {
+          if (ch === "\r" && text[i + 1] === "\n") i++;
+          row.push(cell); cell = "";
+          rows.push(row); row = [];
+        } else {
+          cell += ch;
+        }
+      }
+    }
+    // Flush last cell/row
+    row.push(cell);
+    if (row.some((c) => c !== "")) rows.push(row);
+    return rows;
+  }
+
+  // Escape a single CSV cell value (RFC4180)
+  function csvEscapeCell(val: string): string {
+    if (val.includes('"') || val.includes(",") || val.includes("\n") || val.includes("\r")) {
+      return `"${val.replace(/"/g, '""')}"`;
+    }
+    return val;
+  }
+
+  // Build a transformed CSV using the user's column mapping.
+  // Uses a full RFC4180 parser so multiline quoted cells (e.g. body content) are preserved exactly.
+  function applyColumnMapping(rawCsv: string, mapping: Record<string, string>): string {
+    const allRows = parseFullCsv(rawCsv);
+    if (allRows.length < 2) return rawCsv;
+
+    // Header row — trim header names only (not data) for matching
+    const origHeaders = allRows[0].map(h => h.trim());
+
+    // Build ordered list of (targetField, srcColIndex) for non-skipped columns
+    const mappedCols: { field: string; srcIdx: number }[] = [];
+    origHeaders.forEach((h, idx) => {
+      const target = mapping[h];
+      if (target && target !== "skip") {
+        mappedCols.push({ field: target, srcIdx: idx });
+      }
+    });
+
+    if (mappedCols.length === 0) return rawCsv;
+
+    const outputRows: string[] = [];
+    // New header row with target field names
+    outputRows.push(mappedCols.map(c => csvEscapeCell(c.field)).join(","));
+
+    // Data rows — preserve cell values exactly, no trimming
+    for (let r = 1; r < allRows.length; r++) {
+      const cells = allRows[r];
+      outputRows.push(mappedCols.map(c => csvEscapeCell(cells[c.srcIdx] ?? "")).join(","));
+    }
+
+    return outputRows.join("\n");
+  }
+
+  // Core SSE import runner — called after mapping is confirmed
+  async function runCsvImport(transformedCsv: string) {
     setImporting(true);
     setImportProgress(null);
     const controller = new AbortController();
     importAbortRef.current = controller;
     try {
-      const csv = await file.text();
       const r = await fetch("/api/cms/content/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv }),
+        body: JSON.stringify({ csv: transformedCsv }),
         signal: controller.signal,
       });
 
-      // If the server responded with a plain JSON error (before SSE headers), handle it
       const contentType = r.headers.get("content-type") ?? "";
       if (!contentType.includes("text/event-stream")) {
         const data = await r.json();
@@ -1098,7 +1380,6 @@ export default function CMSPage() {
         return;
       }
 
-      // Read the SSE stream
       const reader = r.body!.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -1109,10 +1390,10 @@ export default function CMSPage() {
         const parts = buffer.split("\n\n");
         buffer = parts.pop() ?? "";
         for (const part of parts) {
-          const lines = part.split("\n");
+          const lines2 = part.split("\n");
           let event = "message";
           let dataStr = "";
-          for (const line of lines) {
+          for (const line of lines2) {
             if (line.startsWith("event: ")) event = line.slice(7).trim();
             else if (line.startsWith("data: ")) dataStr = line.slice(6);
           }
@@ -1176,6 +1457,32 @@ export default function CMSPage() {
       importAbortRef.current = null;
       setImporting(false);
     }
+  }
+
+  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    try {
+      const text = await file.text();
+      const headers = parseFirstCsvRow(text.split(/\r?\n/)[0] ?? "");
+      if (headers.length === 0) {
+        toast({ title: "Import failed", description: "Could not detect any columns in the CSV.", variant: "destructive" });
+        return;
+      }
+      setCsvRawText(text);
+      setCsvSourceHeaders(headers);
+      setCsvColumnMapping(autoDetectMapping(headers));
+      setCsvMappingOpen(true);
+    } catch (err) {
+      toast({ title: "Import failed", description: String(err), variant: "destructive" });
+    }
+  }
+
+  function handleMappingProceed() {
+    setCsvMappingOpen(false);
+    const transformed = applyColumnMapping(csvRawText, csvColumnMapping);
+    runCsvImport(transformed);
   }
 
   // ─── Content Section ───────────────────────────────────────────────────────
@@ -2033,6 +2340,16 @@ export default function CMSPage() {
         onOpenChange={setRevDrawerOpen}
         contentId={revContentId}
         onRestored={fetchItems}
+      />
+
+      {/* CSV Column Mapping Dialog */}
+      <CsvColumnMappingDialog
+        open={csvMappingOpen}
+        sourceHeaders={csvSourceHeaders}
+        mapping={csvColumnMapping}
+        onMappingChange={setCsvColumnMapping}
+        onProceed={handleMappingProceed}
+        onCancel={() => setCsvMappingOpen(false)}
       />
 
       {/* Import Progress Dialog — shown while import is in flight */}
