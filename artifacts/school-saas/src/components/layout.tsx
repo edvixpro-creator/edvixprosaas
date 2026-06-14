@@ -564,7 +564,6 @@ function AppSidebar({ me, location }: { me: any; location: string }) {
       { title: "Schools", url: "/schools", icon: School },
       { title: "Subscriptions", url: "/subscriptions", icon: Layers },
       { title: "Affiliates", url: "/affiliates", icon: Share2 },
-      { title: "CMS", url: "/cms", icon: FileText },
     ],
     school_admin: [
       { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },

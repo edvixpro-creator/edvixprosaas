@@ -98,8 +98,6 @@ import UserManagementPage from "@/pages/school/user-management";
 import CampusSettingPage from "@/pages/school/campus-setting";
 import ModuleManagerPage from "@/pages/school/module-manager";
 import SchoolAdminDashboard from "@/pages/school/dashboard";
-import CMSPage from "@/pages/admin/cms";
-
 import TeacherClassesPage from "@/pages/teacher/classes";
 import TeacherAttendancePage from "@/pages/teacher/attendance";
 import TeacherGradesPage from "@/pages/teacher/grades";
@@ -575,7 +573,6 @@ function ClerkProviderWithRoutes() {
             <Route path="/subscriptions" component={() => <Layout><SubscriptionManagementPage /></Layout>} />
             <Route path="/affiliates" component={() => <Layout><AffiliatesPage /></Layout>} />
             <Route path="/affiliate-register" component={AffiliateRegisterPage} />
-            <Route path="/cms" component={() => <Layout><CMSPage /></Layout>} />
 
             {/* School Admin routes */}
             <Route path="/dashboard" component={() => <Layout><SchoolAdminDashboard /></Layout>} />

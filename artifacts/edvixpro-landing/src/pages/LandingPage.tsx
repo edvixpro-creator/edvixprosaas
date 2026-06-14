@@ -1,29 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-
-/* ─── CMS helpers ─── */
-type CmsItem = {
-  id: string;
-  type: string;
-  title: string;
-  excerpt?: string | null;
-  body?: string | null;
-  coverImageUrl?: string | null;
-  tags?: string | null;
-  createdAt?: string | null;
-  publishedAt?: string | null;
-};
-
-function useCmsContent(type: string, limit = 6) {
-  const [items, setItems] = useState<CmsItem[]>([]);
-  const fetch$ = useCallback(() => {
-    fetch(`/api/public/cms/content?type=${type}`)
-      .then((r) => r.ok ? r.json() : [])
-      .then((data: CmsItem[]) => setItems((data ?? []).slice(0, limit)))
-      .catch(() => {});
-  }, [type, limit]);
-  useEffect(() => { fetch$(); }, [fetch$]);
-  return items;
-}
+import { useState, useEffect, useRef } from "react";
 const edvixproLogo = `${import.meta.env.BASE_URL}edvixpro-logo.png`;
 import dashImg1 from "@assets/Screenshot_2026-06-12_at_12.29.51_AM_1781206894849.png";
 import dashImg2 from "@assets/Screenshot_2026-06-12_at_12.38.04_AM_1781206894851.png";
@@ -78,190 +53,6 @@ function FadeIn({ children, delay = 0, className = "" }: { children: React.React
   );
 }
 
-/* ─── Announcements Banner (CMS-powered) ─── */
-function AnnouncementsBanner() {
-  const items = useCmsContent("announcement", 1);
-  const [dismissed, setDismissed] = useState(false);
-  if (!items.length || dismissed) return null;
-  const item = items[0];
-  return (
-    <motion.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: "auto", opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      className="w-full z-[60] relative"
-      style={{ background: NAV_PRIMARY }}
-    >
-      <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-sm text-white/90 flex-1 min-w-0">
-          <Megaphone size={14} className="shrink-0 text-yellow-300" />
-          <span className="font-semibold text-white truncate">{item.title}</span>
-          {item.excerpt && (
-            <span className="hidden sm:inline text-white/70 truncate">— {item.excerpt}</span>
-          )}
-        </div>
-        <button
-          onClick={() => setDismissed(true)}
-          className="shrink-0 text-white/60 hover:text-white transition-colors"
-          aria-label="Dismiss"
-        >
-          <X size={16} />
-        </button>
-      </div>
-    </motion.div>
-  );
-}
-
-/* ─── Blog / Updates Section (CMS-powered) ─── */
-function BlogSection() {
-  const posts = useCmsContent("post", 3);
-  const articles = useCmsContent("article", 3);
-  const all = [...posts, ...articles].slice(0, 3);
-  if (!all.length) return null;
-
-  function fmtDate(d?: string | null) {
-    if (!d) return "";
-    return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  }
-
-  return (
-    <section className="py-24 bg-white" id="blog">
-      <div className="max-w-7xl mx-auto px-6">
-        <FadeUp className="text-center mb-14">
-          <span className="inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-4"
-            style={{ background: `${NAV_PRIMARY}12`, color: NAV_PRIMARY }}>
-            Latest Updates
-          </span>
-          <h2 className="text-4xl font-black text-slate-900 mb-4">News & Insights</h2>
-          <p className="text-slate-500 max-w-xl mx-auto">Stay up to date with the latest from EdvixPro — product updates, tips, and education technology insights.</p>
-        </FadeUp>
-        <div className="grid md:grid-cols-3 gap-6">
-          {all.map((post, i) => {
-            const tags = post.tags ? post.tags.split(",").map(t => t.trim()).filter(Boolean) : [];
-            return (
-              <FadeUp key={post.id} delay={i * 0.1}>
-                <div className="group rounded-2xl border border-slate-100 overflow-hidden hover:shadow-xl transition-all hover:-translate-y-1 h-full flex flex-col">
-                  {post.coverImageUrl ? (
-                    <div className="aspect-[16/9] overflow-hidden bg-slate-100">
-                      <img src={post.coverImageUrl} alt={post.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                    </div>
-                  ) : (
-                    <div className="aspect-[16/9] flex items-center justify-center"
-                      style={{ background: `linear-gradient(135deg, ${NAV_PRIMARY}18, ${NAV_PRIMARY}08)` }}>
-                      <FileText size={32} style={{ color: NAV_PRIMARY, opacity: 0.3 }} />
-                    </div>
-                  )}
-                  <div className="p-6 flex flex-col flex-1">
-                    <div className="flex flex-wrap gap-1.5 mb-3">
-                      {tags.slice(0, 2).map(tag => (
-                        <span key={tag} className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                          style={{ background: `${NAV_PRIMARY}12`, color: NAV_PRIMARY }}>
-                          {tag}
-                        </span>
-                      ))}
-                      {post.publishedAt && (
-                        <span className="text-[10px] text-slate-400 ml-auto">{fmtDate(post.publishedAt)}</span>
-                      )}
-                    </div>
-                    <h3 className="font-black text-slate-900 text-base mb-2 leading-snug group-hover:text-[#1e3a5f] transition-colors">
-                      {post.title}
-                    </h3>
-                    {post.excerpt && (
-                      <p className="text-sm text-slate-500 leading-relaxed flex-1 line-clamp-3">{post.excerpt}</p>
-                    )}
-                    <div className="mt-4 flex items-center gap-1 text-sm font-semibold group-hover:gap-2 transition-all" style={{ color: NAV_PRIMARY }}>
-                      Read more <ChevronRight size={14} />
-                    </div>
-                  </div>
-                </div>
-              </FadeUp>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ─── FAQ Section (CMS-powered) ─── */
-function FaqSection() {
-  const items = useCmsContent("faq", 12);
-  const [open, setOpen] = useState<string | null>(null);
-  if (!items.length) return null;
-
-  function getQA(item: CmsItem): { q: string; a: string } {
-    if (item.body) {
-      try {
-        const parsed = JSON.parse(item.body);
-        if (parsed && typeof parsed === "object" && parsed.question && parsed.answer) {
-          return { q: parsed.question, a: parsed.answer };
-        }
-      } catch { /* fall through */ }
-    }
-    return { q: item.title, a: item.excerpt ?? item.body ?? "" };
-  }
-
-  return (
-    <section className="py-24 bg-slate-50" id="faq">
-      <div className="max-w-3xl mx-auto px-6">
-        <FadeUp className="text-center mb-14">
-          <span className="inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-4"
-            style={{ background: `${NAV_PRIMARY}12`, color: NAV_PRIMARY }}>
-            FAQ
-          </span>
-          <h2 className="text-4xl font-black text-slate-900 mb-4">Frequently Asked Questions</h2>
-          <p className="text-slate-500 max-w-lg mx-auto">Everything you need to know about EdvixPro. Can't find the answer? Contact our team.</p>
-        </FadeUp>
-        <div className="space-y-3">
-          {items.map((item, i) => {
-            const { q, a } = getQA(item);
-            const isOpen = open === item.id;
-            return (
-              <FadeUp key={item.id} delay={i * 0.04}>
-                <div className={`rounded-2xl border bg-white transition-all ${isOpen ? "shadow-md border-slate-200" : "border-slate-100 hover:border-slate-200 hover:shadow-sm"}`}>
-                  <button
-                    className="w-full flex items-center justify-between px-6 py-4 text-left gap-4"
-                    onClick={() => setOpen(isOpen ? null : item.id)}
-                  >
-                    <span className="font-semibold text-slate-900 text-sm leading-snug">{q}</span>
-                    <ChevronDown
-                      size={16}
-                      className={`shrink-0 text-slate-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        key="body"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25, ease: "easeInOut" }}
-                        className="overflow-hidden"
-                      >
-                        <p className="px-6 pb-5 text-sm text-slate-500 leading-relaxed">{a}</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </FadeUp>
-            );
-          })}
-        </div>
-        <FadeIn className="mt-10 text-center">
-          <p className="text-sm text-slate-400">
-            Still have questions?{" "}
-            <a href="mailto:hello@edvixpro.com" className="font-semibold hover:underline" style={{ color: NAV_PRIMARY }}>
-              Contact our support team →
-            </a>
-          </p>
-        </FadeIn>
-      </div>
-    </section>
-  );
-}
-
 /* ─── Navbar ─── */
 function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -273,7 +64,7 @@ function Navbar() {
     return () => window.removeEventListener("scroll", fn);
   }, []);
 
-  const links = ["Features", "AI Tools", "Portals", "Blog", "FAQ", "Pricing"];
+  const links = ["Features", "AI Tools", "Portals", "Pricing", "About"];
 
   return (
     <motion.nav
@@ -1400,7 +1191,6 @@ function StatsBanner() {
 export default function LandingPage() {
   return (
     <div className="min-h-screen">
-      <AnnouncementsBanner />
       <Navbar />
       <Hero />
       <StatsBanner />
@@ -1411,8 +1201,6 @@ export default function LandingPage() {
       <DashboardSection />
       <HowItWorks />
       <Testimonials />
-      <BlogSection />
-      <FaqSection />
       <Pricing />
       <FinalCTA />
       <Footer />
