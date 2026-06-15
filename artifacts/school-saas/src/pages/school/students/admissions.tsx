@@ -8,6 +8,8 @@ import {
   useCreateStudent,
   useListClasses,
   getListClassesQueryKey,
+  useListSections,
+  getListSectionsQueryKey,
   useGetCampusSetting,
   getGetCampusSettingQueryKey,
 } from "@workspace/api-client-react";
@@ -181,6 +183,10 @@ function RegistrationForm({
   onCancel: () => void;
   saving: boolean;
 }) {
+  const { data: allSections } = useListSections(undefined, {
+    query: { queryKey: getListSectionsQueryKey() },
+  });
+
   const { data: campusSetting } = useGetCampusSetting({
     query: { queryKey: getGetCampusSettingQueryKey() },
   });
@@ -277,6 +283,11 @@ function RegistrationForm({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const photoRef = useRef<HTMLInputElement>(null);
+
+  const filteredSections = useMemo(
+    () => (allSections ?? []).filter((s: any) => !form.classId || s.classId === form.classId),
+    [allSections, form.classId],
+  );
 
   const f = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((p) => ({ ...p, [key]: e.target.value }));
@@ -375,17 +386,29 @@ function RegistrationForm({
           </div>
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Class Applying For <span className="text-red-500">*</span></Label>
-            <Select value={form.classId} onValueChange={(v) => setForm((p) => ({ ...p, classId: v }))}>
+            <Select value={form.classId} onValueChange={(v) => setForm((p) => ({ ...p, classId: v, section: "" }))}>
               <SelectTrigger><SelectValue placeholder="Select Class" /></SelectTrigger>
               <SelectContent>{classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Section</Label>
-            <div className="relative">
-              <Hash size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
-              <Input placeholder="e.g. A, B, C" value={form.section} onChange={f("section")} className="pl-7" />
-            </div>
+            <Select
+              value={form.section || "_none_"}
+              onValueChange={(v) => setForm((p) => ({ ...p, section: v === "_none_" ? "" : v }))}
+            >
+              <SelectTrigger><SelectValue placeholder="Select Section" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none_">— None —</SelectItem>
+                {filteredSections.length === 0 && form.classId ? (
+                  <SelectItem value="_empty_" disabled>No sections for this class</SelectItem>
+                ) : (
+                  filteredSections.map((s: any) => (
+                    <SelectItem key={s.id} value={s.name}>{s.name}</SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>
