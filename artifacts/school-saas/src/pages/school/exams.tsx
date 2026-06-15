@@ -2404,7 +2404,7 @@ export default function ExamsPage() {
           <TabsTrigger value="marks-entry" className="text-xs gap-1"><ClipboardList className="h-3.5 w-3.5" />Marks Entry</TabsTrigger>
           <TabsTrigger value="results" className="text-xs gap-1"><BarChart2 className="h-3.5 w-3.5" />Results & Ranks</TabsTrigger>
           <TabsTrigger value="report-cards" className="text-xs gap-1"><Award className="h-3.5 w-3.5" />Report Cards</TabsTrigger>
-          <TabsTrigger value="grade-config" className="text-xs gap-1"><Settings2 className="h-3.5 w-3.5" />Grade Config</TabsTrigger>
+          <TabsTrigger value="grade-config" className="text-xs gap-1"><Settings2 className="h-3.5 w-3.5" />Setting</TabsTrigger>
         </TabsList>
 
         <Separator className="my-4" />
