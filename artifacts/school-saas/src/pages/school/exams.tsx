@@ -1037,21 +1037,24 @@ function MarksEntryTab() {
 
   const handleSave = () => {
     if (!loadedExamId || !selectedExam) return;
+    const effectiveMax = customTotalMarks !== "" ? Number(customTotalMarks) : selectedExam.maxMarks;
     const exceeded = entries.filter(e => {
       const local = localMarks[e.studentId];
       if (local?.isAbsent) return false;
       const v = parseFloat(local?.marks ?? "");
-      return !isNaN(v) && v > selectedExam.maxMarks;
+      return !isNaN(v) && v > effectiveMax;
     });
     if (exceeded.length > 0) {
       toast({
         title: "Marks exceed maximum",
-        description: `${exceeded.map(e => e.studentName).join(", ")} ${exceeded.length === 1 ? "has" : "have"} marks above the maximum of ${selectedExam.maxMarks}. Please correct before saving.`,
+        description: `${exceeded.map(e => e.studentName).join(", ")} ${exceeded.length === 1 ? "has" : "have"} marks above the maximum of ${effectiveMax}. Please correct before saving.`,
         variant: "destructive",
       });
       return;
     }
-    saveGrades.mutate({
+    // If user changed T.Marks, persist it to the exam first
+    const maxMarksDirty = customTotalMarks !== "" && Number(customTotalMarks) !== selectedExam.maxMarks;
+    const doSave = () => saveGrades.mutate({
       data: {
         examId: loadedExamId,
         ...(loadedSubjectId ? { subjectId: loadedSubjectId } : {}),
@@ -1066,6 +1069,18 @@ function MarksEntryTab() {
         }),
       },
     });
+    if (maxMarksDirty) {
+      fetch(`/api/exams/${loadedExamId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxMarks: Number(customTotalMarks) }),
+      }).then(r => {
+        if (r.ok) doSave();
+        else toast({ title: "Failed to update max marks", variant: "destructive" });
+      }).catch(() => toast({ title: "Failed to update max marks", variant: "destructive" }));
+    } else {
+      doSave();
+    }
   };
 
   const handleAiRemarks = async () => {
@@ -1310,20 +1325,21 @@ function MarksEntryTab() {
                         {(() => {
                           const markVal = local.isAbsent ? "" : local.marks;
                           const num = parseFloat(markVal ?? "");
-                          const exceeded = !isNaN(num) && selectedExam != null && num > selectedExam.maxMarks;
+                          const effectiveMax = displayTotalMarks ?? selectedExam?.maxMarks ?? Infinity;
+                          const exceeded = !isNaN(num) && num > effectiveMax;
                           return (
                           <Input
                             type="number"
                             min={0}
-                            max={selectedExam?.maxMarks}
+                            max={effectiveMax}
                             value={markVal}
                             disabled={local.isAbsent}
                             onChange={ev => {
                               const v = ev.target.value;
                               setLocalMarks(p => ({ ...p, [e.studentId]: { ...p[e.studentId] ?? local, marks: v } }));
                               const n = parseFloat(v);
-                              if (!isNaN(n) && selectedExam && n > selectedExam.maxMarks) {
-                                toast({ title: "Exceeds maximum marks", description: `Max is ${selectedExam.maxMarks}`, variant: "destructive" });
+                              if (!isNaN(n) && n > effectiveMax) {
+                                toast({ title: "Exceeds maximum marks", description: `Max is ${effectiveMax}`, variant: "destructive" });
                               }
                             }}
                             className={`h-8 w-24 ${exceeded ? "border-red-500 focus-visible:ring-red-400 bg-red-50" : ""}`}
