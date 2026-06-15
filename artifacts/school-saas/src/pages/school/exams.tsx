@@ -2152,7 +2152,6 @@ export default function ExamsPage() {
         <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
           <TabsTrigger value="overview" className="text-xs gap-1"><LayoutDashboard className="h-3.5 w-3.5" />Overview</TabsTrigger>
           <TabsTrigger value="exams" className="text-xs gap-1"><ClipboardList className="h-3.5 w-3.5" />Exams</TabsTrigger>
-          <TabsTrigger value="term-exams" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />Terms</TabsTrigger>
           <TabsTrigger value="marks-entry" className="text-xs gap-1"><ClipboardList className="h-3.5 w-3.5" />Marks Entry</TabsTrigger>
           <TabsTrigger value="results" className="text-xs gap-1"><BarChart2 className="h-3.5 w-3.5" />Results & Ranks</TabsTrigger>
           <TabsTrigger value="report-cards" className="text-xs gap-1"><Award className="h-3.5 w-3.5" />Report Cards</TabsTrigger>
