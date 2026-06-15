@@ -966,6 +966,7 @@ function MarksEntryTab() {
   const [examId, setExamId] = useState("");
   const [localMarks, setLocalMarks] = useState<Record<string, LocalEntry>>({});
   const [aiLoading, setAiLoading] = useState(false);
+  const [customTotalMarks, setCustomTotalMarks] = useState<string>("");
   const [meFilterClass, setMeFilterClass] = useState("");
   const [meFilterSection, setMeFilterSection] = useState("");
   const [meFilterSubject, setMeFilterSubject] = useState("");
@@ -1015,6 +1016,12 @@ function MarksEntryTab() {
 
   const entries = roster?.entries ?? [];
   const selectedExam = exams?.find(e => e.id === examId);
+  const displayTotalMarks = customTotalMarks !== "" ? Number(customTotalMarks) : (selectedExam?.maxMarks ?? null);
+
+  useMemo(() => {
+    setCustomTotalMarks("");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId]);
 
   useMemo(() => {
     if (roster) {
@@ -1216,7 +1223,18 @@ function MarksEntryTab() {
               <span>Subject: <strong className="text-foreground">{selectedExam.subjectName}</strong></span>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm text-muted-foreground whitespace-nowrap">T.Marks:</span>
+              <Input
+                type="number"
+                min={1}
+                placeholder={String(selectedExam?.maxMarks ?? 100)}
+                value={customTotalMarks}
+                onChange={e => setCustomTotalMarks(e.target.value)}
+                className="h-8 w-20 text-sm"
+              />
+            </div>
             <Button variant="outline" size="sm" onClick={handleAiRemarks} disabled={aiLoading}>
               <Sparkles className="h-4 w-4 mr-1 text-purple-500" />
               {aiLoading ? "Generating…" : "AI Remarks"}
@@ -1265,7 +1283,7 @@ function MarksEntryTab() {
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">{(e as any).guardianName ?? "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{(e as any).sectionName ?? "—"}</TableCell>
-                      <TableCell className="text-sm font-medium">{selectedExam?.maxMarks ?? "—"}</TableCell>
+                      <TableCell className="text-sm font-medium">{displayTotalMarks ?? "—"}</TableCell>
                       <TableCell>
                         {(() => {
                           const markVal = local.isAbsent ? "" : local.marks;
