@@ -7,6 +7,7 @@ import {
   staffAssessmentCriteriaTable,
   staffAssessmentsTable,
   staffAssessmentScoresTable,
+  staffCertSettingsTable,
   staffTable,
 } from "@workspace/db";
 import { requireRole, getCtx } from "../lib/auth";
@@ -268,6 +269,43 @@ router.post("/staff-assessment/assessments/:id/ai-remarks", requireRole("school_
     .where(eq(staffAssessmentsTable.id, req.params.id));
 
   res.json({ remarks });
+});
+
+// ─── Certificate Settings ─────────────────────────────────────────────────────
+
+router.get("/staff-assessment/cert-settings", requireRole("school_admin"), async (req, res): Promise<void> => {
+  const { schoolId } = getCtx(req);
+  const [row] = await db.select().from(staffCertSettingsTable).where(eq(staffCertSettingsTable.schoolId, schoolId!));
+  if (!row) {
+    res.json({ certTitle: "Certificate of Excellence", certBody: "This is to proudly certify that", signerName: "", signerDesignation: "Principal", backgroundImageBase64: null });
+    return;
+  }
+  res.json(row);
+});
+
+router.put("/staff-assessment/cert-settings", requireRole("school_admin"), async (req, res): Promise<void> => {
+  const { schoolId } = getCtx(req);
+  const body = z.object({
+    certTitle:             z.string().min(1),
+    certBody:              z.string(),
+    signerName:            z.string(),
+    signerDesignation:     z.string(),
+    backgroundImageBase64: z.string().nullable().optional(),
+  }).parse(req.body);
+
+  const [existing] = await db.select({ id: staffCertSettingsTable.id }).from(staffCertSettingsTable).where(eq(staffCertSettingsTable.schoolId, schoolId!));
+  if (existing) {
+    const [row] = await db.update(staffCertSettingsTable)
+      .set({ ...body, updatedAt: new Date() })
+      .where(eq(staffCertSettingsTable.schoolId, schoolId!))
+      .returning();
+    res.json(row);
+  } else {
+    const [row] = await db.insert(staffCertSettingsTable)
+      .values({ schoolId: schoolId!, ...body })
+      .returning();
+    res.json(row);
+  }
 });
 
 // ─── Analytics ────────────────────────────────────────────────────────────────

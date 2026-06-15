@@ -26,6 +26,7 @@ type CycleType = { id: string; name: string; type: string; startDate: string; en
 type CriterionType = { id: string; cycleId: string; name: string; category: string; weightage: number; maxScore: number; description?: string };
 type AssessmentType = { id: string; cycleId: string; staffId: string; assessorType: string; status: string; overallScore?: number; overallPercent?: number; overallGrade?: string; aiRemarks?: string; notes?: string };
 type AnalyticsType = { total: number; completed: number; pending: number; avgScore: number; topScore: number; gradeDistribution: { grade: string; count: number }[]; cycleCount: number };
+type CertSettingsType = { certTitle: string; certBody: string; signerName: string; signerDesignation: string; backgroundImageBase64: string | null };
 
 const TABS = [
   { id: "dashboard",   label: "Dashboard",   icon: LayoutDashboard },
@@ -104,6 +105,12 @@ export default function StaffAssessmentsPage() {
   const [remarksDialog, setRemarksDialog] = useState<null | { assessment: AssessmentType }>(null);
   const [generatingAI,  setGeneratingAI]  = useState(false);
 
+  // Certificate settings
+  const [certSettings,     setCertSettings]     = useState<CertSettingsType>({ certTitle: "Certificate of Excellence", certBody: "This is to proudly certify that", signerName: "", signerDesignation: "Principal", backgroundImageBase64: null });
+  const [certSettingsOpen, setCertSettingsOpen] = useState(false);
+  const [certForm,         setCertForm]         = useState<CertSettingsType>({ certTitle: "Certificate of Excellence", certBody: "This is to proudly certify that", signerName: "", signerDesignation: "Principal", backgroundImageBase64: null });
+  const [savingCertSettings, setSavingCertSettings] = useState(false);
+
   // Staff list (existing hook)
   const { data: allStaff } = useListStaff();
 
@@ -116,16 +123,35 @@ export default function StaffAssessmentsPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const [c, a, an] = await Promise.all([
-        fetch("/api/staff-assessment/cycles",     { credentials: "include" }).then(r => r.json()),
-        fetch("/api/staff-assessment/assessments",{ credentials: "include" }).then(r => r.json()),
-        fetch("/api/staff-assessment/analytics",  { credentials: "include" }).then(r => r.json()),
+      const [c, a, an, cs] = await Promise.all([
+        fetch("/api/staff-assessment/cycles",       { credentials: "include" }).then(r => r.json()),
+        fetch("/api/staff-assessment/assessments",  { credentials: "include" }).then(r => r.json()),
+        fetch("/api/staff-assessment/analytics",    { credentials: "include" }).then(r => r.json()),
+        fetch("/api/staff-assessment/cert-settings",{ credentials: "include" }).then(r => r.json()),
       ]);
       setCycles(Array.isArray(c) ? c : []);
       setAssessments(Array.isArray(a) ? a : []);
       setAnalytics(an);
+      if (cs?.certTitle) { setCertSettings(cs); setCertForm(cs); }
     } catch { /* ignore */ }
     setLoading(false);
+  };
+
+  const saveCertSettings = async () => {
+    setSavingCertSettings(true);
+    const res = await fetch("/api/staff-assessment/cert-settings", {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(certForm),
+    }).then(r => r.json());
+    if (res.certTitle || res.id) {
+      const merged = { certTitle: res.certTitle ?? certForm.certTitle, certBody: res.certBody ?? certForm.certBody, signerName: res.signerName ?? certForm.signerName, signerDesignation: res.signerDesignation ?? certForm.signerDesignation, backgroundImageBase64: res.backgroundImageBase64 ?? certForm.backgroundImageBase64 };
+      setCertSettings(merged);
+      setCertForm(merged);
+      setCertSettingsOpen(false);
+      toast({ title: "Certificate settings saved" });
+    }
+    setSavingCertSettings(false);
   };
 
   useEffect(() => { load(); }, []);
@@ -530,7 +556,15 @@ export default function StaffAssessmentsPage() {
 
   const CertificatesTab = () => (
     <div className="space-y-4">
-      <div><h3 className="text-base font-semibold text-slate-800">Certificates & Recognition</h3><p className="text-xs text-slate-400 mt-0.5">Generate appreciation certificates for top performers (Grade A or A+)</p></div>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h3 className="text-base font-semibold text-slate-800">Certificates & Recognition</h3>
+          <p className="text-xs text-slate-400 mt-0.5">Generate appreciation certificates for top performers (Grade A or A+)</p>
+        </div>
+        <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-amber-200 text-amber-700 hover:bg-amber-50" onClick={() => { setCertForm(certSettings); setCertSettingsOpen(true); }}>
+          <Settings size={13} /> Manage Certificate
+        </Button>
+      </div>
       {topPerformers.length === 0
         ? <div className="flex flex-col items-center justify-center py-24 text-slate-400"><Award size={44} className="opacity-20 mb-3" /><p className="text-sm font-medium">No top performers yet</p><p className="text-xs">Staff with Grade A or A+ will appear here</p></div>
         : <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -606,45 +640,69 @@ export default function StaffAssessmentsPage() {
                         </table>
                       </div>` : '';
 
+                    const hasBg = !!certSettings.backgroundImageBase64;
+                    const bgStyle = hasBg
+                      ? `background-image:url('${certSettings.backgroundImageBase64}');background-size:cover;background-position:center;background-repeat:no-repeat;`
+                      : "background:#fff;";
+                    const borderHtml = hasBg ? "" : `<div class="border-outer"></div><div class="border-inner"></div>`;
+                    const signerHtml = (certSettings.signerName || certSettings.signerDesignation)
+                      ? `<div style="display:flex;justify-content:space-between;align-items:flex-end;padding:0 6mm;">
+                          <div style="text-align:center;">
+                            <div style="width:50mm;border-top:1.5px solid ${hasBg ? '#555' : '#fcd34d'};margin-bottom:4px;"></div>
+                            <div style="font-size:9pt;font-weight:700;color:${hasBg ? '#222' : '#1c1917'};">${certSettings.signerName || school.name}</div>
+                            <div style="font-size:8pt;color:${hasBg ? '#444' : '#92400e'};">${certSettings.signerDesignation || "Principal"}</div>
+                          </div>
+                          <div style="text-align:right;font-size:8pt;color:${hasBg ? '#555' : '#a8a29e'};">
+                            ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}
+                          </div>
+                        </div>`
+                      : `<div style="text-align:center;font-size:8pt;color:${hasBg ? '#555' : '#a8a29e'};">Issued by <strong>${school.name}</strong> &nbsp;·&nbsp; ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}</div>`;
+                    const textColor = hasBg ? "#1a1a1a" : "#1c1917";
+                    const subColor  = hasBg ? "#333" : "#78716c";
+                    const accentCol = hasBg ? "#1a1a1a" : "#d97706";
+                    const boxBg     = hasBg ? "rgba(255,255,255,0.85)" : "#fffbeb";
+                    const boxBorder = hasBg ? "rgba(0,0,0,0.15)" : "#fcd34d";
+                    const badgeBg   = hasBg ? "rgba(0,0,0,0.75)" : "linear-gradient(90deg,#f59e0b,#d97706)";
+                    const dividerCol= hasBg ? "rgba(0,0,0,0.2)" : "#fde68a";
+                    const footerBorder = hasBg ? "rgba(0,0,0,0.15)" : "#fde68a";
+
                     win.document.write(`<!DOCTYPE html><html><head><title>Certificate — ${staffName(a.staffId)}</title><style>
                       @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&display=swap');
                       *{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}
                       html,body{width:210mm;background:#fff;font-family:'Inter',sans-serif}
                       body{display:flex;align-items:flex-start;justify-content:center;padding:0}
-                      .page{width:210mm;min-height:297mm;padding:14mm 16mm 12mm;display:flex;flex-direction:column;position:relative;background:#fff}
+                      .page{width:210mm;min-height:297mm;padding:14mm 16mm 12mm;display:flex;flex-direction:column;position:relative;${bgStyle}}
                       .border-outer{position:absolute;inset:8mm;border:2px solid #fcd34d;pointer-events:none}
                       .border-inner{position:absolute;inset:11mm;border:1px dashed #fde68a;pointer-events:none}
                       .header{text-align:center;margin-bottom:10mm}
-                      .school-name{font-family:'Playfair Display',serif;font-size:14pt;font-weight:900;color:#92400e;text-transform:uppercase;letter-spacing:2.5px;margin-top:3mm}
-                      .school-addr{font-size:8pt;color:#a8a29e;margin-top:2px}
-                      .divider{border:none;border-top:1.5px solid #fde68a;width:55%;margin:5mm auto}
-                      .badge{display:inline-block;background:linear-gradient(90deg,#f59e0b,#d97706);color:#fff;font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:3px;padding:4px 18px;border-radius:20px;margin-bottom:5mm}
-                      .certify{font-size:10pt;color:#78716c}
-                      .staff-name{font-family:'Playfair Display',serif;font-size:26pt;font-weight:900;color:#1c1917;margin:4mm 0 1mm;line-height:1.1}
-                      .for-text{font-size:9pt;color:#78716c;margin-bottom:2mm}
-                      .cycle{font-size:13pt;font-weight:700;color:#1c1917;margin-bottom:5mm}
+                      .school-name{font-family:'Playfair Display',serif;font-size:14pt;font-weight:900;color:${hasBg ? '#111' : '#92400e'};text-transform:uppercase;letter-spacing:2.5px;margin-top:3mm}
+                      .divider{border:none;border-top:1.5px solid ${dividerCol};width:55%;margin:5mm auto}
+                      .badge{display:inline-block;background:${badgeBg};color:#fff;font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:3px;padding:4px 18px;border-radius:20px;margin-bottom:5mm}
+                      .certify{font-size:10pt;color:${subColor}}
+                      .staff-name{font-family:'Playfair Display',serif;font-size:26pt;font-weight:900;color:${textColor};margin:4mm 0 1mm;line-height:1.1}
+                      .for-text{font-size:9pt;color:${subColor};margin-bottom:2mm}
+                      .cycle{font-size:13pt;font-weight:700;color:${textColor};margin-bottom:5mm}
                       .grade-row{display:flex;align-items:center;justify-content:center;gap:6mm;margin:0 auto 4mm}
-                      .grade-box{background:#fffbeb;border:2px solid #fcd34d;border-radius:10px;padding:8px 20px;text-align:center}
-                      .grade-val{font-family:'Playfair Display',serif;font-size:36pt;font-weight:900;color:#d97706;line-height:1}
-                      .grade-lbl{font-size:7pt;color:#92400e;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
-                      .score-box{background:#fffbeb;border:2px solid #fcd34d;border-radius:10px;padding:8px 20px;text-align:center}
-                      .score-val{font-size:28pt;font-weight:900;color:#92400e;line-height:1}
-                      .score-lbl{font-size:7pt;color:#92400e;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+                      .grade-box{background:${boxBg};border:2px solid ${boxBorder};border-radius:10px;padding:8px 20px;text-align:center}
+                      .grade-val{font-family:'Playfair Display',serif;font-size:36pt;font-weight:900;color:${accentCol};line-height:1}
+                      .grade-lbl{font-size:7pt;color:${hasBg ? '#444' : '#92400e'};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+                      .score-box{background:${boxBg};border:2px solid ${boxBorder};border-radius:10px;padding:8px 20px;text-align:center}
+                      .score-val{font-size:28pt;font-weight:900;color:${hasBg ? '#222' : '#92400e'};line-height:1}
+                      .score-lbl{font-size:7pt;color:${hasBg ? '#444' : '#92400e'};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
                       .spacer{flex:1}
-                      .footer{text-align:center;font-size:8pt;color:#a8a29e;padding-top:4mm;border-top:1px solid #fde68a;margin-top:6mm}
+                      .footer{padding-top:4mm;border-top:1px solid ${footerBorder};margin-top:6mm}
                       @media print{html,body{width:210mm}@page{size:A4 portrait;margin:0}}
                     </style></head><body>
                       <div class="page">
-                        <div class="border-outer"></div>
-                        <div class="border-inner"></div>
+                        ${borderHtml}
                         <div class="header">
                           ${logoHtml}
                           <div class="school-name">${school.name}</div>
                         </div>
                         <div style="text-align:center;">
-                          <div class="badge">Certificate of Excellence</div>
+                          <div class="badge">${certSettings.certTitle}</div>
                           <hr class="divider"/>
-                          <p class="certify">This is to proudly certify that</p>
+                          <p class="certify">${certSettings.certBody}</p>
                           <div class="staff-name">${staffName(a.staffId)}</div>
                           <p class="for-text">has demonstrated outstanding performance in</p>
                           <div class="cycle">${cycleName(a.cycleId)}</div>
@@ -662,9 +720,7 @@ export default function StaffAssessmentsPage() {
                         </div>
                         ${scoreCardHtml}
                         <div class="spacer"></div>
-                        <div class="footer">
-                          Issued by <strong>${school.name}</strong> &nbsp;·&nbsp; ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}
-                        </div>
+                        <div class="footer">${signerHtml}</div>
                       </div>
                     </body></html>`);
                     win.document.close();
@@ -879,6 +935,100 @@ export default function StaffAssessmentsPage() {
             <Button variant="outline" size="sm" onClick={() => setScoreDialog(null)}>Cancel</Button>
             <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1" onClick={saveScores} disabled={savingScores}>
               {savingScores ? "Saving…" : <><CheckCircle2 size={13} /> Save Scores</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Certificate Settings Dialog ───────────────────────────────────── */}
+      <Dialog open={certSettingsOpen} onOpenChange={setCertSettingsOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Settings size={16} className="text-amber-600" /> Manage Certificate
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2 max-h-[72vh] overflow-y-auto pr-1">
+
+            {/* Text content */}
+            <div className="space-y-3">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Certificate Text</p>
+              <div>
+                <Label className="text-xs">Certificate Title</Label>
+                <Input className="mt-1 h-8 text-sm" value={certForm.certTitle} onChange={e => setCertForm(f => ({ ...f, certTitle: e.target.value }))} placeholder="e.g. Certificate of Excellence" />
+              </div>
+              <div>
+                <Label className="text-xs">Opening Body Text</Label>
+                <Input className="mt-1 h-8 text-sm" value={certForm.certBody} onChange={e => setCertForm(f => ({ ...f, certBody: e.target.value }))} placeholder="This is to proudly certify that" />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-3 space-y-3">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Signatory</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs">Signer Name</Label>
+                  <Input className="mt-1 h-8 text-sm" value={certForm.signerName} onChange={e => setCertForm(f => ({ ...f, signerName: e.target.value }))} placeholder="e.g. Dr. Arjun Sharma" />
+                </div>
+                <div>
+                  <Label className="text-xs">Designation</Label>
+                  <Input className="mt-1 h-8 text-sm" value={certForm.signerDesignation} onChange={e => setCertForm(f => ({ ...f, signerDesignation: e.target.value }))} placeholder="Principal" />
+                </div>
+              </div>
+            </div>
+
+            {/* Background image upload */}
+            <div className="border-t border-slate-100 pt-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Custom Background</p>
+                {certForm.backgroundImageBase64 && (
+                  <button onClick={() => setCertForm(f => ({ ...f, backgroundImageBase64: null }))} className="text-[11px] text-red-500 hover:text-red-600 flex items-center gap-1">
+                    <X size={11} /> Remove
+                  </button>
+                )}
+              </div>
+
+              {certForm.backgroundImageBase64 ? (
+                <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                  <img src={certForm.backgroundImageBase64} alt="Certificate background" className="w-full object-cover max-h-48" />
+                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                    <span className="text-white text-xs font-semibold bg-black/50 px-3 py-1.5 rounded-lg">Custom background active</span>
+                  </div>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-200 rounded-xl bg-amber-50/50 hover:bg-amber-50 cursor-pointer py-6 transition-colors">
+                  <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center">
+                    <FileText size={18} className="text-amber-600" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-semibold text-amber-800">Click to upload certificate background</p>
+                    <p className="text-[11px] text-amber-600 mt-0.5">JPG / JPEG · Recommended: <strong>A4 Portrait — 794 × 1123 px</strong></p>
+                    <p className="text-[10px] text-slate-400 mt-1">The certificate text will be overlaid on top</p>
+                  </div>
+                  <input type="file" accept=".jpg,.jpeg" className="hidden" onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = ev => setCertForm(f => ({ ...f, backgroundImageBase64: ev.target?.result as string }));
+                    reader.readAsDataURL(file);
+                    e.target.value = "";
+                  }} />
+                </label>
+              )}
+            </div>
+
+            {/* Live preview hint */}
+            <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
+                <BookOpen size={12} className="mt-0.5 shrink-0 text-indigo-500" />
+                Changes apply when you <strong>Print Certificate</strong>. If a custom background is set, the gold borders are hidden and text colours adapt for contrast.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setCertSettingsOpen(false)}>Cancel</Button>
+            <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-white gap-1" onClick={saveCertSettings} disabled={savingCertSettings || !certForm.certTitle}>
+              {savingCertSettings ? "Saving…" : <><CheckCircle2 size={13} /> Save Settings</>}
             </Button>
           </DialogFooter>
         </DialogContent>
