@@ -983,9 +983,12 @@ router.get("/exams/:examId/results", async (req, res): Promise<void> => {
     .where(eq(gradeConfigTable.schoolId, ctx.schoolId!))
     .orderBy(gradeConfigTable.minPercent);
 
+  const multiIds = (exam as any).multiClassIds as string[] | null;
   const students = exam.classId
     ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
-    : [];
+    : multiIds && multiIds.length > 0
+      ? await db.select().from(studentsTable).where(inArray(studentsTable.classId, multiIds)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
+      : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
   const passingMarks = exam.passingMarks ?? exam.maxMarks * 0.4;
@@ -1061,9 +1064,12 @@ router.get("/grades", async (req, res): Promise<void> => {
   if (ctx.role === "teacher" && (!exam.classId || !(await teacherHandlesClass(ctx, exam.classId, exam.subjectId)))) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
+  const rosterMultiIds = (exam as any).multiClassIds as string[] | null;
   const students = exam.classId
     ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
-    : [];
+    : rosterMultiIds && rosterMultiIds.length > 0
+      ? await db.select().from(studentsTable).where(inArray(studentsTable.classId, rosterMultiIds)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
+      : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
   res.json(GetGradeRosterResponse.parse({
