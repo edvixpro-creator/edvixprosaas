@@ -350,13 +350,13 @@ router.get("/performance-overall", requireRole("school_admin"), async (req, res)
     const pct = totalPossible > 0 ? Math.round((totalObtained / totalPossible) * 1000) / 10 : null;
     return {
       studentId: s.id, studentName: `${s.firstName} ${s.lastName}`,
-      admissionNo: s.admissionNo, classId: s.classId,
+      admissionNo: s.admissionNo, classRollNo: s.classRollNo, classId: s.classId,
       testsAppeared: scored.length, totalTests: sResults.length,
       totalObtained: Math.round(totalObtained * 10) / 10, totalPossible, percentage: pct,
     };
   });
 
-  res.json(data.sort((a, b) => (b.percentage ?? -1) - (a.percentage ?? -1)));
+  res.json(data);
 });
 
 router.get("/performance-matrix", requireRole("school_admin"), async (req, res): Promise<void> => {
@@ -370,7 +370,7 @@ router.get("/performance-matrix", requireRole("school_admin"), async (req, res):
       classId
         ? and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.classId, classId), eq(studentsTable.status, "active"))
         : and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.status, "active"))
-    ),
+    ).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.firstName),
     db.select().from(performanceTestsTable).where(eq(performanceTestsTable.schoolId, ctx.schoolId!)),
     db.select().from(performanceResultsTable).where(eq(performanceResultsTable.schoolId, ctx.schoolId!)),
     db.select().from(subjectsTable).where(eq(subjectsTable.schoolId, ctx.schoolId!)),
@@ -443,13 +443,11 @@ router.get("/performance-matrix", requireRole("school_admin"), async (req, res):
     const totalPct = grandMax > 0 ? Math.round((grandObtained / grandMax) * 1000) / 10 : null;
     return {
       studentId: s.id, studentName: `${s.firstName} ${s.lastName}`,
-      admissionNo: s.admissionNo, photoUrl: s.photoUrl, classId: s.classId,
+      admissionNo: s.admissionNo, classRollNo: s.classRollNo, photoUrl: s.photoUrl, classId: s.classId,
       subjectResults,
       total: { obtained: Math.round(grandObtained * 10) / 10, maxMarks: grandMax, percentage: totalPct },
     };
   });
-
-  studentRows.sort((a, b) => (b.total.percentage ?? -1) - (a.total.percentage ?? -1));
 
   const subjectsWithStats = subjectEntries.map(s => {
     let emptyTestCount = 0;

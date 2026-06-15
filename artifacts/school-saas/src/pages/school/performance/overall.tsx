@@ -588,7 +588,7 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
 
       return `<tr>
         ${showCol("sr") ? `<td style="padding:6px 4px;text-align:center;border:1px solid #e5e7eb;background:${rowBg};color:#6b7280;font-weight:600;font-size:10px;">${idx + 1}</td>` : ""}
-        ${showCol("gr") ? `<td style="padding:6px 5px;border:1px solid #e5e7eb;background:${rowBg};color:#374151;font-size:10px;white-space:nowrap;">${student.admissionNo ?? "—"}</td>` : ""}
+        ${showCol("gr") ? `<td style="padding:6px 5px;border:1px solid #e5e7eb;background:${rowBg};color:#374151;font-size:10px;white-space:nowrap;">${student.classRollNo ?? "—"}</td>` : ""}
         ${photoCell}
         ${showCol("name") ? `<td style="padding:6px 8px;border:1px solid #e5e7eb;background:${rowBg};white-space:nowrap;">
           <div style="font-weight:600;color:#111827;font-size:11px;">${student.studentName}</div>
@@ -893,7 +893,7 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
                 return (
                   <tr key={student.studentId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     {showCol("sr") && <td style={{ ...stickyCell(SO.sr, COL.sr, rowBg), padding: "8px 4px", textAlign: "center", borderRight: "1px solid #f3f4f6", color: "#6b7280", fontWeight: 600 }}>{idx + 1}</td>}
-                    {showCol("gr") && <td style={{ ...stickyCell(SO.gr, COL.gr, rowBg), padding: "8px", borderRight: "1px solid #f3f4f6", color: "#374151", whiteSpace: "nowrap" }}>{student.admissionNo ?? "—"}</td>}
+                    {showCol("gr") && <td style={{ ...stickyCell(SO.gr, COL.gr, rowBg), padding: "8px", borderRight: "1px solid #f3f4f6", color: "#374151", whiteSpace: "nowrap" }}>{student.classRollNo ?? "—"}</td>}
                     {showCol("photo") && <td style={{ ...stickyCell(SO.photo, COL.photo, rowBg), padding: "6px 4px", textAlign: "center", borderRight: "1px solid #f3f4f6" }}>
                       {student.photoUrl
                         ? <img src={student.photoUrl} style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover", margin: "0 auto" }} alt="" />
