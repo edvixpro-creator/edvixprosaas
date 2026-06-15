@@ -135,6 +135,101 @@ const IMPORT_COLUMNS = [
 function colLabel(k: string) { return IMPORT_COLUMNS.find((c) => c.value === k)?.label ?? k; }
 function primaryLabel(k: string) { return PRIMARY_FIELDS.find((f) => f.value === k)?.label ?? k; }
 
+/* ─── admission bulk-import template ────────────────────────── */
+
+const ADM_TEMPLATE_HEADERS = [
+  "First Name *",
+  "Last Name *",
+  "Gender",
+  "Date of Birth (YYYY-MM-DD)",
+  "Admission No",
+  "Class Name *",
+  "Section",
+  "Roll No",
+  "Email",
+  "Father Name",
+  "Father CNIC",
+  "Father Mobile",
+  "Father WhatsApp",
+  "Father Email",
+  "Father Occupation",
+  "Mother Name",
+  "Mother Mobile",
+  "Guardian Name",
+  "Guardian Relation",
+  "Guardian CNIC",
+  "Guardian Mobile",
+  "Home Address",
+  "City",
+  "Postal Code",
+  "Blood Group",
+  "Religion",
+  "Nationality",
+  "Medical Condition",
+  "Allergies",
+  "Status",
+];
+
+function downloadAdmissionTemplate() {
+  const sampleRow = [
+    "Ahmed", "Khan", "Male", "2010-05-15",
+    "", "Class 1", "A", "01",
+    "", "Muhammad Khan", "35202-1234567-1", "03001234567",
+    "03001234567", "father@email.com", "Engineer",
+    "Fatima Khan", "03009876543",
+    "", "", "", "",
+    "House #5, Street 3, Model Town", "Lahore", "54000",
+    "B+", "Islam", "Pakistani",
+    "", "", "active",
+  ];
+
+  const instructionRows = [
+    ["Column", "Required", "Notes"],
+    ["First Name *", "Yes", "Student's first name"],
+    ["Last Name *", "Yes", "Student's last name"],
+    ["Gender", "No", "Male / Female / Other"],
+    ["Date of Birth (YYYY-MM-DD)", "No", "Format: 2010-05-15"],
+    ["Admission No", "No", "Leave blank to auto-generate"],
+    ["Class Name *", "Yes", "Must match exactly with class name in system"],
+    ["Section", "No", "e.g. A, B, Red"],
+    ["Roll No", "No", "Class roll number"],
+    ["Email", "No", "Student email address"],
+    ["Father Name", "No", "Full name of father"],
+    ["Father CNIC", "No", "Format: 35202-1234567-1 (links to family)"],
+    ["Father Mobile", "No", "Format: 03xx-xxxxxxx"],
+    ["Father WhatsApp", "No", "WhatsApp number"],
+    ["Father Email", "No", "Father's email address"],
+    ["Father Occupation", "No", "e.g. Engineer, Doctor"],
+    ["Mother Name", "No", "Full name of mother"],
+    ["Mother Mobile", "No", "Mobile number"],
+    ["Guardian Name", "No", "If different from father"],
+    ["Guardian Relation", "No", "e.g. Father, Uncle, Guardian"],
+    ["Guardian CNIC", "No", "Guardian CNIC"],
+    ["Guardian Mobile", "No", "Guardian mobile"],
+    ["Home Address", "No", "Full home address"],
+    ["City", "No", "City name"],
+    ["Postal Code", "No", "Postal/ZIP code"],
+    ["Blood Group", "No", "A+, A-, B+, B-, AB+, AB-, O+, O-"],
+    ["Religion", "No", "Islam, Christianity, Hinduism, Sikhism, Other"],
+    ["Nationality", "No", "e.g. Pakistani, Indian"],
+    ["Medical Condition", "No", "e.g. Asthma, None"],
+    ["Allergies", "No", "e.g. Penicillin, None"],
+    ["Status", "No", "active (default) / inactive / withdrawn"],
+  ];
+
+  const dataWs = XLSX.utils.aoa_to_sheet([ADM_TEMPLATE_HEADERS, sampleRow]);
+  // Style header row width hints
+  dataWs["!cols"] = ADM_TEMPLATE_HEADERS.map(() => ({ wch: 22 }));
+
+  const instrWs = XLSX.utils.aoa_to_sheet(instructionRows);
+  instrWs["!cols"] = [{ wch: 32 }, { wch: 10 }, { wch: 55 }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, dataWs, "Admission Details");
+  XLSX.utils.book_append_sheet(wb, instrWs, "Instructions");
+  XLSX.writeFile(wb, "admission_bulk_import_template.xlsx");
+}
+
 function matchStudent(students: Student[], primary: string, row: Record<string, string>): Student | undefined {
   const val = (row[primaryLabel(primary)] ?? "").trim().toLowerCase();
   if (!val) return undefined;
@@ -1134,6 +1229,7 @@ export default function AdmissionRegisterPage() {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [editStudent, setEditStudent] = useState<Student | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<"update" | "create">("create");
   const [importClass, setImportClass] = useState("all");
   const [importPrimary, setImportPrimary] = useState("");
   const [importColumns, setImportColumns] = useState<string[]>([]);
@@ -1142,6 +1238,12 @@ export default function AdmissionRegisterPage() {
   const [importProcessing, setImportProcessing] = useState(false);
   const [importColsOpen, setImportColsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Admission bulk-create import
+  const [admFileName, setAdmFileName] = useState("");
+  const [admRows, setAdmRows] = useState<Record<string, string>[]>([]);
+  const [admProcessing, setAdmProcessing] = useState(false);
+  const admFileRef = useRef<HTMLInputElement>(null);
 
   const [advSearchOpen, setAdvSearchOpen] = useState(false);
   const [advGender, setAdvGender] = useState("all");
@@ -1260,6 +1362,66 @@ export default function AdmissionRegisterPage() {
     }
   };
 
+  const parseAdmissionFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const wb = XLSX.read(data, { type: "array" });
+        // Use "Admission Details" sheet if present, otherwise first sheet
+        const sheetName = wb.SheetNames.includes("Admission Details") ? "Admission Details" : wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        setAdmRows(XLSX.utils.sheet_to_json<Record<string, string>>(ws, { defval: "" }));
+      } catch { toast({ title: "Could not parse file.", variant: "destructive" }); }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const processAdmissionImport = async () => {
+    if (admRows.length === 0) return;
+    setAdmProcessing(true);
+    let succeeded = 0;
+    let failed = 0;
+    for (const row of admRows) {
+      const firstName = (row["First Name *"] ?? row["First Name"] ?? "").trim();
+      const lastName  = (row["Last Name *"]  ?? row["Last Name"]  ?? "").trim();
+      if (!firstName || !lastName) { failed++; continue; }
+      const className = (row["Class Name *"] ?? row["Class Name"] ?? "").trim();
+      const matchedClass = classes.find((c) => c.name.trim().toLowerCase() === className.toLowerCase());
+      try {
+        await new Promise<void>((res, rej) =>
+          createStudent.mutate({
+            data: {
+              firstName,
+              lastName,
+              gender:         row["Gender"]?.trim()                          || null,
+              dateOfBirth:    row["Date of Birth (YYYY-MM-DD)"]?.trim()      || null,
+              admissionNo:    row["Admission No"]?.trim()                    || null,
+              classId:        matchedClass?.id                               ?? null,
+              email:          row["Email"]?.trim()                           || null,
+              guardianName:   (row["Father Name"] ?? row["Guardian Name"] ?? "").trim() || null,
+              guardianPhone:  (row["Father Mobile"] ?? row["Guardian Mobile"] ?? "").trim() || null,
+              guardianEmail:  (row["Father Email"] ?? row["Guardian Email"] ?? "").trim() || null,
+              fatherCnic:     row["Father CNIC"]?.trim()                     || null,
+              status:         (row["Status"]?.trim() as any)                 || "active",
+              photoUrl:       null,
+            },
+          }, { onSuccess: () => res(), onError: () => rej() })
+        );
+        succeeded++;
+      } catch { failed++; }
+    }
+    await queryClient.invalidateQueries({ queryKey: getListStudentsQueryKey({}) });
+    setAdmProcessing(false);
+    if (failed === 0) {
+      toast({ title: `${succeeded} student${succeeded !== 1 ? "s" : ""} imported successfully.` });
+      setAdmRows([]); setAdmFileName("");
+      if (admFileRef.current) admFileRef.current.value = "";
+    } else {
+      toast({ title: `${succeeded} imported, ${failed} failed (check required fields).`, variant: "destructive" });
+    }
+  };
+
   const exportExcel = () => {
     const rows = filtered.map((s, i) => ({
       "Sr.": i + 1,
@@ -1333,52 +1495,163 @@ export default function AdmissionRegisterPage() {
             <button onClick={() => setImportOpen(false)} className="text-white/80 hover:text-white"><ChevronDown size={16} /></button>
           </div>
 
-          {/* body */}
-          <div className="p-6 flex flex-wrap gap-8">
-            {/* left — class selector */}
-            <div className="min-w-[200px] space-y-1">
-              <Label className="text-sm font-medium text-gray-700">Class</Label>
-              <Select value={importClass} onValueChange={setImportClass}>
-                <SelectTrigger className="w-48"><SelectValue placeholder="Select Class" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Select Class</SelectItem>
-                  {classes.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {/* mode tabs */}
+          <div className="flex border-b">
+            <button
+              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${importMode === "create" ? "border-[#c0355a] text-[#c0355a]" : "border-transparent text-gray-500 hover:text-gray-700"}`}
+              onClick={() => setImportMode("create")}
+            >
+              Add New Students
+            </button>
+            <button
+              className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${importMode === "update" ? "border-[#c0355a] text-[#c0355a]" : "border-transparent text-gray-500 hover:text-gray-700"}`}
+              onClick={() => setImportMode("update")}
+            >
+              Update Existing Students
+            </button>
+          </div>
 
-            {/* right — file upload */}
-            <div className="flex-1 min-w-[300px]">
-              <div className="border border-gray-300 rounded-md overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  <div className="flex items-center gap-1"><Upload size={12} /> Upload Excel File</div>
-                  <button className="text-[#c0355a] hover:underline normal-case font-normal tracking-normal" onClick={() => downloadSampleFile("admissionNo", ["firstName", "lastName", "className"])}>Download Sample File</button>
+          {/* ── Add New Students ── */}
+          {importMode === "create" && (
+            <>
+              <div className="p-6 space-y-4">
+                <div className="bg-amber-50 border border-amber-200 rounded-md px-4 py-3 text-xs text-amber-800 flex gap-2 items-start">
+                  <FileText size={13} className="mt-0.5 shrink-0" />
+                  <span>
+                    Download the admission template, fill in the student details, then upload to create all students at once.
+                    Required fields: <strong>First Name</strong>, <strong>Last Name</strong>, <strong>Class Name</strong> (must match exactly).
+                  </span>
                 </div>
-                <div className="p-4 space-y-2">
-                  <p className="text-sm text-muted-foreground">Select excel file</p>
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>Choose file</Button>
-                    <span className="text-sm text-muted-foreground">{importFileName || "No file chosen"}</span>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                    onClick={downloadAdmissionTemplate}
+                  >
+                    <Download size={13} />
+                    Download Admission Template
+                  </Button>
+                  <span className="text-xs text-muted-foreground">(.xlsx — 2 sheets: Admission Details + Instructions)</span>
+                </div>
+
+                <div className="border border-gray-200 rounded-md overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                    <div className="flex items-center gap-1"><Upload size={12} /> Upload Filled Template</div>
                   </div>
-                  <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; setImportFileName(file.name); parseImportFile(file); }} />
-                  {importRows.length > 0 && <p className="text-xs text-green-700 bg-green-50 rounded px-2 py-1">{importRows.length} row{importRows.length !== 1 ? "s" : ""} loaded</p>}
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={() => admFileRef.current?.click()}>Choose File</Button>
+                      <span className="text-sm text-muted-foreground">{admFileName || "No file chosen"}</span>
+                    </div>
+                    <input
+                      ref={admFileRef}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      className="hidden"
+                      onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; setAdmFileName(file.name); parseAdmissionFile(file); }}
+                    />
+                    {admRows.length > 0 && (
+                      <div className="flex items-center gap-3">
+                        <p className="text-xs text-green-700 bg-green-50 rounded px-2 py-1">
+                          {admRows.length} student row{admRows.length !== 1 ? "s" : ""} ready to import
+                        </p>
+                        <button className="text-xs text-red-400 hover:text-red-600" onClick={() => { setAdmRows([]); setAdmFileName(""); if (admFileRef.current) admFileRef.current.value = ""; }}>Clear</button>
+                      </div>
+                    )}
+                    {admRows.length > 0 && (
+                      <div className="mt-2 max-h-40 overflow-auto border rounded text-xs">
+                        <table className="w-full">
+                          <thead className="bg-gray-50 sticky top-0">
+                            <tr>
+                              <th className="px-2 py-1 text-left font-medium text-gray-500 border-r">#</th>
+                              <th className="px-2 py-1 text-left font-medium text-gray-500 border-r">First Name</th>
+                              <th className="px-2 py-1 text-left font-medium text-gray-500 border-r">Last Name</th>
+                              <th className="px-2 py-1 text-left font-medium text-gray-500 border-r">Class</th>
+                              <th className="px-2 py-1 text-left font-medium text-gray-500">Father Name</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {admRows.slice(0, 5).map((row, i) => (
+                              <tr key={i} className="border-t">
+                                <td className="px-2 py-1 text-gray-400 border-r">{i + 1}</td>
+                                <td className="px-2 py-1 border-r">{row["First Name *"] || row["First Name"] || "—"}</td>
+                                <td className="px-2 py-1 border-r">{row["Last Name *"] || row["Last Name"] || "—"}</td>
+                                <td className="px-2 py-1 border-r">{row["Class Name *"] || row["Class Name"] || "—"}</td>
+                                <td className="px-2 py-1">{row["Father Name"] || "—"}</td>
+                              </tr>
+                            ))}
+                            {admRows.length > 5 && (
+                              <tr className="border-t">
+                                <td colSpan={5} className="px-2 py-1 text-center text-gray-400">…and {admRows.length - 5} more</td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
+              <div className="border-t px-6 py-3 flex justify-end">
+                <Button
+                  className="bg-[#c0355a] hover:bg-[#a82d4e] text-white gap-2"
+                  disabled={admProcessing || admRows.length === 0}
+                  onClick={processAdmissionImport}
+                >
+                  <Save size={14} />{admProcessing ? `Importing…` : `Import ${admRows.length > 0 ? admRows.length + " Students" : "Students"}`}
+                </Button>
+              </div>
+            </>
+          )}
 
-          {/* footer — Save */}
-          <div className="border-t px-6 py-3 flex justify-end">
-            <Button
-              className="bg-green-500 hover:bg-green-600 text-white gap-2"
-              disabled={importProcessing || importRows.length === 0}
-              onClick={processImport}
-            >
-              <Save size={14} />{importProcessing ? "Saving..." : "Save"}
-            </Button>
-          </div>
+          {/* ── Update Existing Students ── */}
+          {importMode === "update" && (
+            <>
+              <div className="p-6 flex flex-wrap gap-8">
+                <div className="min-w-[200px] space-y-1">
+                  <Label className="text-sm font-medium text-gray-700">Class</Label>
+                  <Select value={importClass} onValueChange={setImportClass}>
+                    <SelectTrigger className="w-48"><SelectValue placeholder="Select Class" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Select Class</SelectItem>
+                      {classes.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex-1 min-w-[300px]">
+                  <div className="border border-gray-300 rounded-md overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                      <div className="flex items-center gap-1"><Upload size={12} /> Upload Excel File</div>
+                      <button className="text-[#c0355a] hover:underline normal-case font-normal tracking-normal" onClick={() => downloadSampleFile("admissionNo", ["firstName", "lastName", "className"])}>Download Sample File</button>
+                    </div>
+                    <div className="p-4 space-y-2">
+                      <p className="text-sm text-muted-foreground">Select excel file</p>
+                      <div className="flex items-center gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>Choose file</Button>
+                        <span className="text-sm text-muted-foreground">{importFileName || "No file chosen"}</span>
+                      </div>
+                      <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; setImportFileName(file.name); parseImportFile(file); }} />
+                      {importRows.length > 0 && <p className="text-xs text-green-700 bg-green-50 rounded px-2 py-1">{importRows.length} row{importRows.length !== 1 ? "s" : ""} loaded</p>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="border-t px-6 py-3 flex justify-end">
+                <Button
+                  className="bg-green-500 hover:bg-green-600 text-white gap-2"
+                  disabled={importProcessing || importRows.length === 0}
+                  onClick={processImport}
+                >
+                  <Save size={14} />{importProcessing ? "Saving..." : "Save"}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
