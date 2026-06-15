@@ -1014,12 +1014,12 @@ function MarksEntryTab() {
   const selectedExam = exams?.find(e => e.id === examId);
   const displayTotalMarks = customTotalMarks !== "" ? Number(customTotalMarks) : (selectedExam?.maxMarks ?? null);
 
-  useMemo(() => {
+  useEffect(() => {
     setCustomTotalMarks("");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    setLocalMarks({});
   }, [examId]);
 
-  useMemo(() => {
+  useEffect(() => {
     if (roster) {
       const init: Record<string, LocalEntry> = {};
       for (const e of roster.entries) {
