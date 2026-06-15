@@ -42,6 +42,7 @@ import {
   LayoutDashboard, ClipboardList, BookOpen, FileText, BarChart2, Award, Settings2,
   Plus, Edit2, Pencil, Trash2, Printer, Sparkles, RefreshCw, Users,
   GraduationCap, Calendar, CheckCircle, XCircle, AlertCircle, ChevronDown, Check,
+  Search, MoreVertical,
 } from "lucide-react";
 
 const TEST_TYPES = [
@@ -563,6 +564,22 @@ function OverviewTab({ onTabChange }: { onTabChange: (tab: string) => void }) {
 
 // ─── Exam List Tab (Tests & Term Exams) ───────────────────────────────────────
 
+function fmtDMY(d: Date | string | null | undefined) {
+  if (!d) return "—";
+  return new Date(d as string).toLocaleDateString("en-GB", {
+    day: "2-digit", month: "short", year: "numeric",
+  }).replace(/ /g, "-");
+}
+
+const TERM_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  draft:            { label: "Draft",           cls: "bg-gray-100 text-gray-600 border-gray-200" },
+  scheduled:        { label: "Scheduled",       cls: "bg-blue-100 text-blue-700 border-blue-200" },
+  opened:           { label: "Opened",          cls: "bg-green-100 text-green-700 border-green-200" },
+  ongoing:          { label: "Opened",          cls: "bg-green-100 text-green-700 border-green-200" },
+  completed:        { label: "Completed",       cls: "bg-slate-100 text-slate-600 border-slate-200" },
+  result_declared:  { label: "Result Declared", cls: "bg-purple-100 text-purple-700 border-purple-200" },
+};
+
 function ExamListTab({ category }: { category: "test" | "term_exam" }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -574,6 +591,8 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
   const [filterSection, setFilterSection] = useState("");
   const [filterSubject, setFilterSubject] = useState("");
   const [filterTerm, setFilterTerm] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const types = category === "test" ? TEST_TYPES : TERM_EXAM_TYPES;
 
@@ -600,6 +619,15 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
     filterClass ? (allSubjects ?? []).filter((s: any) => s.classId === filterClass) : (allSubjects ?? []),
     [allSubjects, filterClass]);
 
+  const filteredExams = useMemo(() => {
+    if (!searchQuery) return exams ?? [];
+    const q = searchQuery.toLowerCase();
+    return (exams ?? []).filter(e =>
+      e.name.toLowerCase().includes(q) ||
+      (e.className ?? "").toLowerCase().includes(q)
+    );
+  }, [exams, searchQuery]);
+
   const deleteExam = useDeleteExam({
     mutation: {
       onSuccess: () => {
@@ -611,6 +639,150 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
     },
   });
 
+  const dialogs = (
+    <>
+      <ExamFormDialog
+        open={formOpen}
+        onClose={() => { setFormOpen(false); setEditExam(null); }}
+        category={category}
+        exam={editExam}
+      />
+      <AlertDialog open={!!deleteId} onOpenChange={v => !v && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete exam?</AlertDialogTitle>
+            <AlertDialogDescription>All marks for this exam will also be deleted. This cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteId && deleteExam.mutate({ examId: deleteId })}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+
+  /* ── TEST category — screenshot layout ─────────────────── */
+  if (category === "test") {
+    return (
+      <div className="space-y-4">
+        {/* Filter card */}
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-800">Exam Terms</h2>
+            <Button size="sm" onClick={() => { setEditExam(null); setFormOpen(true); }}
+              className="bg-green-500 hover:bg-green-600 text-white h-8 px-4 text-xs">
+              <Plus className="h-3.5 w-3.5 mr-1" /> Add new Term
+            </Button>
+          </div>
+          <div className="flex gap-2 flex-wrap items-center">
+            <Select value={filterClass || "_all_"} onValueChange={v => setFilterClass(v === "_all_" ? "" : v)}>
+              <SelectTrigger className="w-44 h-9 text-sm border-slate-200">
+                <SelectValue placeholder="All Classes" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all_">All Classes</SelectItem>
+                {classes?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <div className="relative flex-1 min-w-[180px]">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={searchInput}
+                onChange={e => setSearchInput(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && setSearchQuery(searchInput)}
+                placeholder="Search"
+                className="w-full h-9 pl-8 pr-3 border border-slate-200 rounded-md text-sm bg-white focus:outline-none focus:ring-1 focus:ring-slate-300"
+              />
+            </div>
+            <Button onClick={() => setSearchQuery(searchInput)}
+              className="h-9 px-5 bg-green-500 hover:bg-green-600 text-white text-sm">
+              <Search size={14} className="mr-1.5" /> Search
+            </Button>
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="rounded-xl border border-slate-100 shadow-sm overflow-hidden bg-white">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-[#1e3a5f] hover:bg-[#1e3a5f]">
+                {["Sr.", "Class", "Term Name", "Start Date", "End Date", "Passing Percentage", "Result Date", "Status", "Options"].map(h => (
+                  <TableHead key={h} className="text-white font-semibold text-xs py-3 first:rounded-tl-xl last:rounded-tr-xl">
+                    {h}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <TableRow key={i}><TableCell colSpan={9}><Skeleton className="h-9" /></TableCell></TableRow>
+                ))
+              ) : filteredExams.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center py-12 text-muted-foreground text-sm">
+                    No exam terms found
+                  </TableCell>
+                </TableRow>
+              ) : filteredExams.map((e, idx) => {
+                const st = TERM_STATUS_BADGE[e.status ?? "draft"] ?? TERM_STATUS_BADGE.draft;
+                const passPct = (e as any).passingMarks
+                  ? `${(e as any).passingMarks}%`
+                  : "—";
+                return (
+                  <TableRow key={e.id} className="border-b border-slate-100 hover:bg-slate-50/60">
+                    <TableCell className="text-sm text-slate-600 w-10">{idx + 1}</TableCell>
+                    <TableCell className="text-sm font-medium">{e.className || "ALL"}</TableCell>
+                    <TableCell>
+                      <button
+                        onClick={() => { setEditExam(e); setFormOpen(true); }}
+                        className="text-sm text-blue-600 hover:underline font-medium text-left"
+                      >
+                        {e.name}
+                      </button>
+                    </TableCell>
+                    <TableCell className="text-sm text-slate-600">{fmtDMY((e as any).startDate)}</TableCell>
+                    <TableCell className="text-sm text-slate-600">{fmtDMY((e as any).endDate)}</TableCell>
+                    <TableCell className="text-sm text-slate-600">{passPct}</TableCell>
+                    <TableCell className="text-sm text-slate-600">{fmtDMY((e as any).resultDate)}</TableCell>
+                    <TableCell>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${st.cls}`}>
+                        {st.label}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-blue-500 hover:text-blue-600 hover:bg-blue-50"
+                          onClick={() => { setEditExam(e); setFormOpen(true); }}>
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50"
+                          onClick={() => setDeleteId(e.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-600">
+                          <MoreVertical className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+        {dialogs}
+      </div>
+    );
+  }
+
+  /* ── TERM EXAM category — original layout ───────────────── */
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -657,7 +829,7 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
           </Select>
         </div>
         <Button size="sm" onClick={() => { setEditExam(null); setFormOpen(true); }}>
-          <Plus className="h-4 w-4 mr-1" />New {category === "test" ? "Test" : "Term Exam"}
+          <Plus className="h-4 w-4 mr-1" /> New Term Exam
         </Button>
       </div>
 
@@ -683,7 +855,7 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
             ) : (exams?.length ?? 0) === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center py-10 text-muted-foreground">
-                  No {category === "test" ? "tests" : "term exams"} found
+                  No term exams found
                 </TableCell>
               </TableRow>
             ) : exams?.map(e => (
@@ -716,31 +888,7 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
           </TableBody>
         </Table>
       </div>
-
-      <ExamFormDialog
-        open={formOpen}
-        onClose={() => { setFormOpen(false); setEditExam(null); }}
-        category={category}
-        exam={editExam}
-      />
-
-      <AlertDialog open={!!deleteId} onOpenChange={v => !v && setDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete exam?</AlertDialogTitle>
-            <AlertDialogDescription>All marks for this exam will also be deleted. This cannot be undone.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => deleteId && deleteExam.mutate({ examId: deleteId })}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {dialogs}
     </div>
   );
 }
