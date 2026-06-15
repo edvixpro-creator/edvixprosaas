@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useListStaff, useListSchools } from "@workspace/api-client-react";
+import { useTheme } from "@/contexts/theme-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,9 +107,10 @@ export default function StaffAssessmentsPage() {
   // Staff list (existing hook)
   const { data: allStaff } = useListStaff();
 
-  // School info for certificates
+  // School info for certificates — name from API, logo from campus settings (theme)
   const { data: schools = [] } = useListSchools();
   const school = schools[0] ?? { name: "School", logoUrl: null };
+  const { logoUrl: campusLogoUrl } = useTheme();
 
   // ── Fetch helpers ────────────────────────────────────────────────────────────
   const load = async () => {
@@ -545,50 +547,128 @@ export default function StaffAssessmentsPage() {
                     <span className={`text-sm font-black px-3 py-1 rounded-full ${GRADE_COLORS[a.overallGrade ?? ""] ?? ""}`}>{a.overallGrade}</span>
                     <span className="text-xs text-slate-500">{a.overallPercent?.toFixed(1)}%</span>
                   </div>
-                  <Button size="sm" className="w-full mt-2 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white gap-1.5" onClick={() => {
+                  <Button size="sm" className="w-full mt-2 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white gap-1.5" onClick={async () => {
                     const win = window.open("", "_blank");
                     if (!win) return;
-                    const logoHtml = school.logoUrl
-                      ? `<img src="${school.logoUrl}" alt="School Logo" style="height:72px;width:72px;object-fit:contain;margin:0 auto 10px;display:block;border-radius:50%;border:3px solid #fcd34d;" />`
-                      : `<div style="width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#d97706);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:28px;">🏆</div>`;
-                    win.document.write(`<!DOCTYPE html><html><head><title>Certificate — ${staffName(a.staffId)}</title><style>
-                      @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600&display=swap');
-                      *{box-sizing:border-box;margin:0;padding:0}
-                      body{font-family:'Inter',sans-serif;background:#fffbeb;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px}
-                      .cert{background:#fff;border:2px solid #fcd34d;border-radius:16px;padding:56px 64px;max-width:680px;width:100%;box-shadow:0 8px 40px rgba(217,119,6,0.12);position:relative;text-align:center}
-                      .cert::before{content:'';position:absolute;inset:10px;border:1px dashed #fde68a;border-radius:10px;pointer-events:none}
-                      .school-name{font-family:'Playfair Display',serif;font-size:15px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:3px;margin-bottom:28px}
-                      .badge{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:4px;padding:6px 20px;border-radius:20px;display:inline-block;margin-bottom:28px}
-                      .divider{border:none;border-top:2px solid #fde68a;margin:24px auto;width:50%}
-                      .certify-text{font-size:15px;color:#78716c;margin-bottom:10px}
-                      .staff-name{font-family:'Playfair Display',serif;font-size:34px;font-weight:900;color:#1c1917;margin:12px 0;line-height:1.2}
-                      .for-text{font-size:14px;color:#78716c;margin-bottom:6px}
-                      .cycle{font-size:18px;font-weight:600;color:#1c1917;margin-bottom:24px}
-                      .grade-wrap{display:inline-flex;align-items:center;gap:16px;background:#fffbeb;border:2px solid #fcd34d;border-radius:12px;padding:14px 32px;margin:8px 0 24px}
-                      .grade{font-family:'Playfair Display',serif;font-size:52px;font-weight:900;color:#d97706;line-height:1}
-                      .score{font-size:28px;font-weight:700;color:#92400e}
-                      .footer{font-size:12px;color:#a8a29e;margin-top:28px}
-                      @media print{body{background:#fff;padding:0}@page{margin:1cm}}
-                    </style></head><body>
-                      <div class="cert">
-                        ${logoHtml}
-                        <div class="school-name">${school.name}</div>
-                        <div class="badge">Certificate of Excellence</div>
-                        <hr class="divider"/>
-                        <p class="certify-text">This is to proudly certify that</p>
-                        <div class="staff-name">${staffName(a.staffId)}</div>
-                        <p class="for-text">has achieved outstanding performance in</p>
-                        <div class="cycle">${cycleName(a.cycleId)}</div>
-                        <div class="grade-wrap">
-                          <div class="grade">${a.overallGrade}</div>
-                          <div class="score">${a.overallPercent?.toFixed(1)}%</div>
+
+                    // Fetch individual scores + criteria for the score card
+                    let scoreRows: { name: string; score: number; maxScore: number; weightage: number }[] = [];
+                    try {
+                      const [detail, clist] = await Promise.all([
+                        fetch(`/api/staff-assessment/assessments/${a.id}`, { credentials: "include" }).then(r => r.json()),
+                        fetch(`/api/staff-assessment/cycles/${a.cycleId}/criteria`, { credentials: "include" }).then(r => r.json()),
+                      ]);
+                      if (Array.isArray(clist) && detail?.scores) {
+                        scoreRows = clist.map((c: CriterionType) => {
+                          const s = detail.scores.find((sc: { criterionId: string; score: number }) => sc.criterionId === c.id);
+                          return { name: c.name, score: s?.score ?? 0, maxScore: c.maxScore, weightage: c.weightage };
+                        });
+                      }
+                    } catch { /* render without score card if fetch fails */ }
+
+                    const logoHtml = campusLogoUrl
+                      ? `<img src="${campusLogoUrl}" alt="${school.name}" style="max-height:80px;max-width:180px;object-fit:contain;display:block;margin:0 auto 6px;" />`
+                      : `<div style="font-size:36px;line-height:1;margin-bottom:6px;">🏆</div>`;
+
+                    const scoreCardHtml = scoreRows.length > 0 ? `
+                      <div style="margin-top:20px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;overflow:hidden;">
+                        <div style="background:linear-gradient(90deg,#f59e0b,#d97706);padding:7px 16px;text-align:left;">
+                          <span style="font-family:'Inter',sans-serif;font-size:10px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:2px;">Score Card</span>
                         </div>
-                        <hr class="divider"/>
-                        <div class="footer">Issued by ${school.name} &nbsp;·&nbsp; ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}</div>
+                        <table style="width:100%;border-collapse:collapse;font-family:'Inter',sans-serif;">
+                          <thead>
+                            <tr style="border-bottom:1px solid #fde68a;">
+                              <th style="padding:6px 12px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:left;">Criteria</th>
+                              <th style="padding:6px 8px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:center;white-space:nowrap;">Score</th>
+                              <th style="padding:6px 8px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:center;">Wt.</th>
+                              <th style="padding:6px 12px 6px 8px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:left;">Performance</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${scoreRows.map((r, i) => {
+                              const pct = Math.round((r.score / r.maxScore) * 100);
+                              const barColor = pct >= 90 ? '#10b981' : pct >= 75 ? '#3b82f6' : pct >= 60 ? '#f59e0b' : '#ef4444';
+                              return `<tr style="border-bottom:1px solid #fef3c7;background:${i % 2 === 0 ? '#fff' : '#fffbeb'};">
+                                <td style="padding:6px 12px;font-size:10px;color:#1c1917;font-weight:500;">${r.name}</td>
+                                <td style="padding:6px 8px;font-size:10px;color:#1c1917;text-align:center;font-weight:700;">${r.score}<span style="font-size:8px;color:#78716c;font-weight:400;">/${r.maxScore}</span></td>
+                                <td style="padding:6px 8px;font-size:10px;color:#78716c;text-align:center;">${r.weightage}%</td>
+                                <td style="padding:6px 12px 6px 8px;">
+                                  <div style="display:flex;align-items:center;gap:6px;">
+                                    <div style="flex:1;height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden;">
+                                      <div style="height:100%;width:${pct}%;background:${barColor};border-radius:3px;"></div>
+                                    </div>
+                                    <span style="font-size:9px;font-weight:700;color:${barColor};min-width:28px;">${pct}%</span>
+                                  </div>
+                                </td>
+                              </tr>`;
+                            }).join('')}
+                          </tbody>
+                        </table>
+                      </div>` : '';
+
+                    win.document.write(`<!DOCTYPE html><html><head><title>Certificate — ${staffName(a.staffId)}</title><style>
+                      @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&display=swap');
+                      *{box-sizing:border-box;margin:0;padding:0}
+                      html,body{width:210mm;background:#fff;font-family:'Inter',sans-serif}
+                      body{display:flex;align-items:flex-start;justify-content:center;padding:0}
+                      .page{width:210mm;min-height:297mm;padding:14mm 16mm 12mm;display:flex;flex-direction:column;position:relative;background:#fff}
+                      .border-outer{position:absolute;inset:8mm;border:2px solid #fcd34d;pointer-events:none}
+                      .border-inner{position:absolute;inset:11mm;border:1px dashed #fde68a;pointer-events:none}
+                      .header{text-align:center;margin-bottom:10mm}
+                      .school-name{font-family:'Playfair Display',serif;font-size:14pt;font-weight:900;color:#92400e;text-transform:uppercase;letter-spacing:2.5px;margin-top:3mm}
+                      .school-addr{font-size:8pt;color:#a8a29e;margin-top:2px}
+                      .divider{border:none;border-top:1.5px solid #fde68a;width:55%;margin:5mm auto}
+                      .badge{display:inline-block;background:linear-gradient(90deg,#f59e0b,#d97706);color:#fff;font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:3px;padding:4px 18px;border-radius:20px;margin-bottom:5mm}
+                      .certify{font-size:10pt;color:#78716c}
+                      .staff-name{font-family:'Playfair Display',serif;font-size:26pt;font-weight:900;color:#1c1917;margin:4mm 0 1mm;line-height:1.1}
+                      .for-text{font-size:9pt;color:#78716c;margin-bottom:2mm}
+                      .cycle{font-size:13pt;font-weight:700;color:#1c1917;margin-bottom:5mm}
+                      .grade-row{display:flex;align-items:center;justify-content:center;gap:6mm;margin:0 auto 4mm}
+                      .grade-box{background:#fffbeb;border:2px solid #fcd34d;border-radius:10px;padding:8px 20px;text-align:center}
+                      .grade-val{font-family:'Playfair Display',serif;font-size:36pt;font-weight:900;color:#d97706;line-height:1}
+                      .grade-lbl{font-size:7pt;color:#92400e;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+                      .score-box{background:#fffbeb;border:2px solid #fcd34d;border-radius:10px;padding:8px 20px;text-align:center}
+                      .score-val{font-size:28pt;font-weight:900;color:#92400e;line-height:1}
+                      .score-lbl{font-size:7pt;color:#92400e;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+                      .spacer{flex:1}
+                      .footer{text-align:center;font-size:8pt;color:#a8a29e;padding-top:4mm;border-top:1px solid #fde68a;margin-top:6mm}
+                      @media print{html,body{width:210mm}@page{size:A4 portrait;margin:0}}
+                    </style></head><body>
+                      <div class="page">
+                        <div class="border-outer"></div>
+                        <div class="border-inner"></div>
+                        <div class="header">
+                          ${logoHtml}
+                          <div class="school-name">${school.name}</div>
+                        </div>
+                        <div style="text-align:center;">
+                          <div class="badge">Certificate of Excellence</div>
+                          <hr class="divider"/>
+                          <p class="certify">This is to proudly certify that</p>
+                          <div class="staff-name">${staffName(a.staffId)}</div>
+                          <p class="for-text">has demonstrated outstanding performance in</p>
+                          <div class="cycle">${cycleName(a.cycleId)}</div>
+                          <div class="grade-row">
+                            <div class="grade-box">
+                              <div class="grade-val">${a.overallGrade}</div>
+                              <div class="grade-lbl">Grade</div>
+                            </div>
+                            <div class="score-box">
+                              <div class="score-val">${a.overallPercent?.toFixed(1)}%</div>
+                              <div class="score-lbl">Overall Score</div>
+                            </div>
+                          </div>
+                          <hr class="divider"/>
+                        </div>
+                        ${scoreCardHtml}
+                        <div class="spacer"></div>
+                        <div class="footer">
+                          Issued by <strong>${school.name}</strong> &nbsp;·&nbsp; ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}
+                        </div>
                       </div>
                     </body></html>`);
                     win.document.close();
-                    win.print();
+                    setTimeout(() => win.print(), 800);
                   }}><FileText size={12} /> Print Certificate</Button>
                 </div>
               </motion.div>
