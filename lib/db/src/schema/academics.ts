@@ -98,6 +98,7 @@ export const examsTable = pgTable("exams", {
   endDate: date("end_date", { mode: "string" }),
   resultDate: date("result_date", { mode: "string" }),
   finalWeightage: doublePrecision("final_weightage"),
+  multiClassIds: text("multi_class_ids"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

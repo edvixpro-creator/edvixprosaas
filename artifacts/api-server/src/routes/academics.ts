@@ -582,6 +582,8 @@ async function serializeExam(schoolId: string, id: string) {
   let termName: string | null = null;
   let subjectName: string | null = null;
   let className: string | null = null;
+  let multiClassIds: string[] | null = null;
+  let multiClassNames: string[] | null = null;
   if (e.termId) {
     const [t] = await db.select().from(termsTable)
       .where(and(eq(termsTable.schoolId, schoolId), eq(termsTable.id, e.termId)));
@@ -597,6 +599,18 @@ async function serializeExam(schoolId: string, id: string) {
       .where(and(eq(classesTable.schoolId, schoolId), eq(classesTable.id, e.classId)));
     className = c?.name ?? null;
   }
+  if ((e as any).multiClassIds) {
+    try {
+      const ids: string[] = JSON.parse((e as any).multiClassIds);
+      if (ids.length > 0) {
+        multiClassIds = ids;
+        const rows = await db.select({ id: classesTable.id, name: classesTable.name })
+          .from(classesTable)
+          .where(and(eq(classesTable.schoolId, schoolId), inArray(classesTable.id, ids)));
+        multiClassNames = ids.map(id => rows.find(r => r.id === id)?.name ?? id);
+      }
+    } catch {}
+  }
   return {
     id: e.id,
     schoolId: e.schoolId,
@@ -607,6 +621,8 @@ async function serializeExam(schoolId: string, id: string) {
     subjectName,
     classId: e.classId ?? null,
     className,
+    multiClassIds,
+    multiClassNames,
     sectionId: e.sectionId ?? null,
     maxMarks: e.maxMarks,
     passingMarks: e.passingMarks ?? null,
@@ -648,12 +664,13 @@ router.post("/exams", async (req, res): Promise<void> => {
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const ctx = getCtx(req);
   const b = parsed.data as any;
+  const multiIds: string[] | null = Array.isArray(b.multiClassIds) && b.multiClassIds.length > 0 ? b.multiClassIds : null;
   const [e] = await db.insert(examsTable).values({
     schoolId: ctx.schoolId!,
     name: b.name,
     termId: b.termId ?? null,
     subjectId: b.subjectId ?? null,
-    classId: b.classId ?? null,
+    classId: multiIds ? null : (b.classId ?? null),
     sectionId: b.sectionId ?? null,
     maxMarks: b.maxMarks,
     passingMarks: b.passingMarks ?? null,
@@ -668,7 +685,8 @@ router.post("/exams", async (req, res): Promise<void> => {
     endDate: b.endDate ? (b.endDate as Date).toISOString().slice(0, 10) : null,
     resultDate: b.resultDate ? (b.resultDate as Date).toISOString().slice(0, 10) : null,
     finalWeightage: b.finalWeightage ?? null,
-  }).returning();
+    multiClassIds: multiIds ? JSON.stringify(multiIds) : null,
+  } as any).returning();
   res.status(201).json(ListExamsResponse.element.parse(await serializeExam(ctx.schoolId!, e.id)));
 });
 
@@ -811,7 +829,11 @@ router.patch("/exams/:examId", async (req, res): Promise<void> => {
   if (b.name !== undefined) upd.name = b.name;
   if (b.termId !== undefined) upd.termId = b.termId ?? null;
   if (b.subjectId !== undefined) upd.subjectId = b.subjectId ?? null;
-  if (b.classId !== undefined) upd.classId = b.classId ?? null;
+  if (b.multiClassIds !== undefined) {
+    const multiIds = Array.isArray(b.multiClassIds) && b.multiClassIds.length > 0 ? b.multiClassIds : null;
+    (upd as any).multiClassIds = multiIds ? JSON.stringify(multiIds) : null;
+    if (multiIds) upd.classId = null; else if (b.classId !== undefined) upd.classId = b.classId ?? null;
+  } else if (b.classId !== undefined) upd.classId = b.classId ?? null;
   if (b.sectionId !== undefined) upd.sectionId = b.sectionId ?? null;
   if (b.maxMarks !== undefined) upd.maxMarks = b.maxMarks;
   if (b.passingMarks !== undefined) upd.passingMarks = b.passingMarks ?? null;

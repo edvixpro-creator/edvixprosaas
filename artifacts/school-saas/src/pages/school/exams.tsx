@@ -106,7 +106,9 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const [name,           setName]           = useState(exam?.name ?? "");
   const [examType,       setExamType]       = useState(exam?.examType ?? "");
   const [classId,        setClassId]        = useState(exam?.classId ?? "");
-  const [classIds,       setClassIds]       = useState<string[]>(exam?.classId ? [exam.classId] : []);
+  const [classIds,       setClassIds]       = useState<string[]>(
+    (exam as any)?.multiClassIds?.length ? (exam as any).multiClassIds : exam?.classId ? [exam.classId] : []
+  );
   const [subjectId,      setSubjectId]      = useState(exam?.subjectId ?? "");
   const [termId,         setTermId]         = useState(exam?.termId ?? "");
   const [maxMarks,       setMaxMarks]       = useState(String(exam?.maxMarks ?? 100));
@@ -159,7 +161,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
     setVenue(exam?.venue ?? "");
     setDuration(String(exam?.duration ?? ""));
     setDescription(exam?.description ?? "");
-    setClassIds(exam?.classId ? [exam.classId] : []);
+    setClassIds((exam as any)?.multiClassIds?.length ? (exam as any).multiClassIds : exam?.classId ? [exam.classId] : []);
     setStartDate(toDateStr((exam as any)?.startDate));
     setEndDate(toDateStr((exam as any)?.endDate));
     setResultDate(toDateStr((exam as any)?.resultDate));
@@ -190,24 +192,19 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
       finalWeightage: finalWeightage ? Number(finalWeightage) : null,
     } as any;
 
+    // Build class fields: multiple → multiClassIds; single → classId; none → both null
+    const classPayload = classIds.length > 1
+      ? { multiClassIds: classIds, classId: null }
+      : classIds.length === 1
+        ? { classId: classIds[0], multiClassIds: null }
+        : { classId: null, multiClassIds: null };
+
     if (exam) {
-      updateExam.mutate({ examId: exam.id, data: { ...baseBody, classId: classIds[0] ?? null } });
+      updateExam.mutate({ examId: exam.id, data: { ...baseBody, ...classPayload } as any });
       return;
     }
 
-    // For new tests: create one exam per selected class (or one with no class if none selected)
-    if (category === "test" && classIds.length > 1) {
-      const creates = classIds.map(cid => createExam.mutateAsync({ data: { ...baseBody, classId: cid } }));
-      Promise.all(creates).then(() => {
-        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
-        qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
-        onClose();
-        toast({ title: `${classIds.length} exams created` });
-      }).catch(() => toast({ title: "Some exams failed to create", variant: "destructive" }));
-      return;
-    }
-
-    createExam.mutate({ data: { ...baseBody, classId: classIds[0] ?? null } });
+    createExam.mutate({ data: { ...baseBody, ...classPayload } as any });
   };
 
   const isPending = createExam.isPending || updateExam.isPending;
@@ -739,11 +736,13 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
                   <TableRow key={e.id} className="border-b border-slate-100 hover:bg-slate-50/60">
                     <TableCell className="text-sm text-slate-600 w-10">{idx + 1}</TableCell>
                     <TableCell className="text-sm font-medium">
-                      {e.className
-                        ? e.className
-                        : (classes && classes.length > 0)
-                          ? classes.map(c => c.name).join(", ")
-                          : "ALL"}
+                      {(e as any).multiClassNames?.length
+                        ? (e as any).multiClassNames.join(", ")
+                        : e.className
+                          ? e.className
+                          : (classes && classes.length > 0)
+                            ? classes.map(c => c.name).join(", ")
+                            : "ALL"}
                     </TableCell>
                     <TableCell>
                       <button
