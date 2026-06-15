@@ -106,9 +106,19 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const [name,           setName]           = useState(exam?.name ?? "");
   const [examType,       setExamType]       = useState(exam?.examType ?? "");
   const [classId,        setClassId]        = useState(exam?.classId ?? "");
-  const [classIds,       setClassIds]       = useState<string[]>(
-    (exam as any)?.multiClassIds?.length ? (exam as any).multiClassIds : exam?.classId ? [exam.classId] : []
-  );
+  const [classIds,       setClassIds]       = useState<string[]>(() => {
+    const ids = (exam as any)?.multiClassIds;
+    if (Array.isArray(ids) && ids.length > 0) return ids;
+    if (exam?.classId) return [exam.classId];
+    return [];
+  });
+
+  useEffect(() => {
+    const ids = (exam as any)?.multiClassIds;
+    if (Array.isArray(ids) && ids.length > 0) setClassIds(ids);
+    else if (exam?.classId) setClassIds([exam.classId]);
+    else setClassIds([]);
+  }, [exam?.id]);
   const [subjectId,      setSubjectId]      = useState(exam?.subjectId ?? "");
   const [termId,         setTermId]         = useState(exam?.termId ?? "");
   const [maxMarks,       setMaxMarks]       = useState(String(exam?.maxMarks ?? 100));
