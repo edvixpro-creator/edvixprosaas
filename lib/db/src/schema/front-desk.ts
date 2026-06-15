@@ -7,6 +7,7 @@ import {
   date,
 } from "drizzle-orm/pg-core";
 
+
 // ── Visitors ──────────────────────────────────────────────────────────────────
 export const frontDeskVisitorsTable = pgTable("front_desk_visitors", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -50,6 +51,18 @@ export const frontDeskInquiriesTable = pgTable("front_desk_inquiries", {
   remarks: text("remarks"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── Complaint History ─────────────────────────────────────────────────────────
+export const frontDeskComplaintHistoryTable = pgTable("front_desk_complaint_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  complaintId: uuid("complaint_id").notNull(),
+  action: text("action").notNull().default("note"), // status_changed | note_added | assigned | resolved
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status"),
+  note: text("note"),
+  performedBy: text("performed_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ── Complaints ────────────────────────────────────────────────────────────────

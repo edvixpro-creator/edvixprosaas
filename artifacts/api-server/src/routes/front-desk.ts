@@ -1,11 +1,12 @@
 import { Router, type IRouter } from "express";
-import { eq, and, desc, gte, lte, like, or } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
   frontDeskVisitorsTable,
   frontDeskInquiriesTable,
   frontDeskComplaintsTable,
+  frontDeskComplaintHistoryTable,
 } from "@workspace/db";
 import { requireRole, getCtx } from "../lib/auth";
 
@@ -191,6 +192,15 @@ router.post("/front-desk/complaints", requireRole("school_admin"), async (req, r
     data.complaintNumber = `CMP-${String(count.length + 1).padStart(4, "0")}`;
   }
   const [row] = await db.insert(frontDeskComplaintsTable).values({ schoolId: ctx.schoolId!, ...data }).returning();
+  // Auto-log creation as first history entry
+  await db.insert(frontDeskComplaintHistoryTable).values({
+    complaintId: row.id,
+    action: "status_changed",
+    previousStatus: null,
+    newStatus: row.status,
+    note: `Complaint logged. ${data.complaintDetails ? `Details: ${data.complaintDetails}` : ""}`.trim(),
+    performedBy: null,
+  });
   res.status(201).json(row);
 });
 
@@ -198,19 +208,95 @@ router.patch("/front-desk/complaints/:id", requireRole("school_admin"), async (r
   const ctx = getCtx(req);
   const parsed = ComplaintBody.partial().safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  // Fetch old record to detect status change
+  const [existing] = await db.select().from(frontDeskComplaintsTable)
+    .where(and(eq(frontDeskComplaintsTable.id, req.params.id), eq(frontDeskComplaintsTable.schoolId, ctx.schoolId!)));
+  if (!existing) { res.status(404).json({ error: "Not found" }); return; }
+
   const [row] = await db.update(frontDeskComplaintsTable)
     .set({ ...parsed.data, updatedAt: new Date() })
     .where(and(eq(frontDeskComplaintsTable.id, req.params.id), eq(frontDeskComplaintsTable.schoolId, ctx.schoolId!)))
     .returning();
-  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+
+  // Auto-log status change
+  if (parsed.data.status && parsed.data.status !== existing.status) {
+    const LABELS: Record<string, string> = {
+      open: "Open", in_progress: "In Progress", pending: "Pending", resolved: "Resolved", closed: "Closed",
+    };
+    await db.insert(frontDeskComplaintHistoryTable).values({
+      complaintId: row.id,
+      action: "status_changed",
+      previousStatus: existing.status,
+      newStatus: parsed.data.status,
+      note: `Status changed from ${LABELS[existing.status] ?? existing.status} to ${LABELS[parsed.data.status] ?? parsed.data.status}.`,
+      performedBy: (req.query as any).performedBy ?? null,
+    });
+  }
+
   res.json(row);
 });
 
 router.delete("/front-desk/complaints/:id", requireRole("school_admin"), async (req, res): Promise<void> => {
   const ctx = getCtx(req);
+  await db.delete(frontDeskComplaintHistoryTable).where(eq(frontDeskComplaintHistoryTable.complaintId, req.params.id));
   await db.delete(frontDeskComplaintsTable)
     .where(and(eq(frontDeskComplaintsTable.id, req.params.id), eq(frontDeskComplaintsTable.schoolId, ctx.schoolId!)));
   res.status(204).end();
+});
+
+// ── Complaint History ─────────────────────────────────────────────────────────
+
+const HistoryBody = z.object({
+  action: z.enum(["note_added", "assigned", "status_changed", "resolved", "escalated"]).default("note_added"),
+  note: z.string().min(1),
+  performedBy: z.string().optional().nullable(),
+  newStatus: z.string().optional().nullable(),
+});
+
+router.get("/front-desk/complaints/:id/history", requireRole("school_admin"), async (req, res): Promise<void> => {
+  const ctx = getCtx(req);
+  // Verify complaint belongs to school
+  const [complaint] = await db.select().from(frontDeskComplaintsTable)
+    .where(and(eq(frontDeskComplaintsTable.id, req.params.id), eq(frontDeskComplaintsTable.schoolId, ctx.schoolId!)));
+  if (!complaint) { res.status(404).json({ error: "Not found" }); return; }
+  const rows = await db.select().from(frontDeskComplaintHistoryTable)
+    .where(eq(frontDeskComplaintHistoryTable.complaintId, req.params.id))
+    .orderBy(desc(frontDeskComplaintHistoryTable.createdAt));
+  res.json(rows);
+});
+
+router.post("/front-desk/complaints/:id/history", requireRole("school_admin"), async (req, res): Promise<void> => {
+  const ctx = getCtx(req);
+  const [complaint] = await db.select().from(frontDeskComplaintsTable)
+    .where(and(eq(frontDeskComplaintsTable.id, req.params.id), eq(frontDeskComplaintsTable.schoolId, ctx.schoolId!)));
+  if (!complaint) { res.status(404).json({ error: "Not found" }); return; }
+
+  const parsed = HistoryBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  const [row] = await db.insert(frontDeskComplaintHistoryTable).values({
+    complaintId: req.params.id,
+    action: parsed.data.action,
+    previousStatus: parsed.data.action === "status_changed" ? complaint.status : null,
+    newStatus: parsed.data.newStatus ?? null,
+    note: parsed.data.note,
+    performedBy: parsed.data.performedBy ?? null,
+  }).returning();
+
+  // If action changes status, update the complaint too
+  if (parsed.data.action === "status_changed" && parsed.data.newStatus) {
+    const statusVal = parsed.data.newStatus as "open" | "in_progress" | "pending" | "resolved" | "closed";
+    await db.update(frontDeskComplaintsTable)
+      .set({
+        status: statusVal,
+        updatedAt: new Date(),
+        ...(["resolved", "closed"].includes(statusVal) ? { resolutionDate: new Date().toISOString().slice(0, 10) } : {}),
+      })
+      .where(eq(frontDeskComplaintsTable.id, req.params.id));
+  }
+
+  res.status(201).json(row);
 });
 
 // ── Dashboard stats ───────────────────────────────────────────────────────────

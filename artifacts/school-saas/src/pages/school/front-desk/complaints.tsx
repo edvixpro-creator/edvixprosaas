@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Search, X, Edit2, Trash2 } from "lucide-react";
+import { Plus, Search, X, Edit2, Trash2, History, ChevronRight, CheckCircle2, Clock, AlertCircle, MessageSquare, UserCheck, ArrowRightLeft, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -10,6 +10,12 @@ interface Complaint {
   complaintDetails: string | null; assignedTo: string | null; complaintDate: string;
   resolutionDate: string | null; status: string; remarks: string | null;
   createdAt: string; updatedAt: string;
+}
+
+interface HistoryEntry {
+  id: string; complaintId: string; action: string;
+  previousStatus: string | null; newStatus: string | null;
+  note: string | null; performedBy: string | null; createdAt: string;
 }
 
 const STATUSES: Record<string, [string, string, string]> = {
@@ -29,11 +35,210 @@ const CATEGORIES = ["academic", "teacher_related", "fee_related", "transport", "
 const CAT_LABELS: Record<string, string> = { academic: "Academic", teacher_related: "Teacher Related", fee_related: "Fee Related", transport: "Transport", it_support: "IT Support", discipline: "Discipline", administration: "Administration", other: "Other" };
 const EMPTY: Partial<Complaint> = { complainantName: "", complainantType: "parent", mobileNumber: "", category: "other", priority: "medium", complaintDetails: "", assignedTo: "", complaintDate: new Date().toISOString().slice(0, 10), resolutionDate: "", status: "open", remarks: "" };
 
+const ACTION_META: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
+  status_changed: { icon: <ArrowRightLeft size={13} />, color: "#6366f1", label: "Status Changed" },
+  note_added:     { icon: <MessageSquare size={13} />, color: "#0284c7", label: "Note Added" },
+  assigned:       { icon: <UserCheck size={13} />, color: "#059669", label: "Assigned" },
+  resolved:       { icon: <CheckCircle2 size={13} />, color: "#16a34a", label: "Resolved" },
+  escalated:      { icon: <Flag size={13} />, color: "#dc2626", label: "Escalated" },
+};
+
 function PriorityBadge({ priority }: { priority: string }) {
   const [bg, color] = PRIORITIES[priority] ?? ["#f3f4f6", "#6b7280"];
   return <span style={{ background: bg, color, borderRadius: 20, padding: "2px 10px", fontSize: 11, fontWeight: 700, textTransform: "capitalize" }}>{priority}</span>;
 }
 
+function StatusBadge({ status }: { status: string }) {
+  const [bg, color, label] = STATUSES[status] ?? ["#f3f4f6", "#6b7280", status];
+  return <span style={{ background: bg, color, borderRadius: 20, padding: "2px 10px", fontSize: 11, fontWeight: 700 }}>{label}</span>;
+}
+
+function formatDateTime(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }) +
+    " · " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+}
+
+// ── History Timeline Modal ────────────────────────────────────────────────────
+function HistoryModal({ complaint, onClose, onStatusChange }: { complaint: Complaint; onClose: () => void; onStatusChange: (c: Complaint) => void }) {
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [addNote, setAddNote] = useState(false);
+  const [noteForm, setNoteForm] = useState({ action: "note_added", note: "", performedBy: "", newStatus: "" });
+  const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
+
+  function loadHistory() {
+    setLoading(true);
+    fetch(`/api/front-desk/complaints/${complaint.id}/history`)
+      .then(r => r.json()).then(setHistory).catch(console.error).finally(() => setLoading(false));
+  }
+
+  useEffect(() => { loadHistory(); }, [complaint.id]);
+
+  async function addStep() {
+    if (!noteForm.note.trim()) { toast({ title: "Note is required", variant: "destructive" }); return; }
+    if (noteForm.action === "status_changed" && !noteForm.newStatus) { toast({ title: "Select the new status", variant: "destructive" }); return; }
+    setSaving(true);
+    try {
+      const r = await fetch(`/api/front-desk/complaints/${complaint.id}/history`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: noteForm.action,
+          note: noteForm.note,
+          performedBy: noteForm.performedBy || null,
+          newStatus: noteForm.action === "status_changed" ? noteForm.newStatus : null,
+        }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      toast({ title: "Step added" });
+      setNoteForm({ action: "note_added", note: "", performedBy: "", newStatus: "" });
+      setAddNote(false);
+      loadHistory();
+      // If status changed, update parent list
+      if (noteForm.action === "status_changed" && noteForm.newStatus) {
+        onStatusChange({ ...complaint, status: noteForm.newStatus });
+      }
+    } catch (e) {
+      toast({ title: "Error", description: String(e), variant: "destructive" });
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+      onClick={onClose}>
+      <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 560, maxHeight: "90vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,0.25)" }}
+        onClick={e => e.stopPropagation()}>
+
+        {/* Header */}
+        <div style={{ padding: "14px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: "#111827" }}>Resolution History</div>
+            <div style={{ fontSize: 12, color: "#6b7280", marginTop: 1 }}>
+              {complaint.complaintNumber} · {complaint.complainantName}
+              <span style={{ marginLeft: 8 }}><StatusBadge status={complaint.status} /></span>
+            </div>
+          </div>
+          <button onClick={onClose} style={{ border: "none", background: "transparent", cursor: "pointer", color: "#6b7280" }}><X size={18} /></button>
+        </div>
+
+        {/* Timeline */}
+        <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
+          {loading ? (
+            <div style={{ textAlign: "center", color: "#9ca3af", padding: 40 }}>Loading history…</div>
+          ) : history.length === 0 ? (
+            <div style={{ textAlign: "center", color: "#9ca3af", padding: 40 }}>No history yet.</div>
+          ) : (
+            <div style={{ position: "relative" }}>
+              {/* Vertical line */}
+              <div style={{ position: "absolute", left: 16, top: 20, bottom: 20, width: 2, background: "#e5e7eb" }} />
+              <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+                {[...history].reverse().map((entry, idx) => {
+                  const meta = ACTION_META[entry.action] ?? { icon: <Clock size={13} />, color: "#6b7280", label: entry.action };
+                  const isLast = idx === history.length - 1;
+                  return (
+                    <div key={entry.id} style={{ display: "flex", gap: 16, paddingBottom: isLast ? 0 : 24 }}>
+                      {/* Icon dot */}
+                      <div style={{ flexShrink: 0, width: 32, height: 32, borderRadius: "50%", background: meta.color + "20", border: `2px solid ${meta.color}`, display: "flex", alignItems: "center", justifyContent: "center", color: meta.color, zIndex: 1, position: "relative" }}>
+                        {meta.icon}
+                      </div>
+                      {/* Content */}
+                      <div style={{ flex: 1, paddingTop: 4 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: meta.color }}>{meta.label}</span>
+                          {entry.action === "status_changed" && entry.previousStatus && entry.newStatus && (
+                            <span style={{ fontSize: 11, color: "#6b7280", display: "flex", alignItems: "center", gap: 4 }}>
+                              <StatusBadge status={entry.previousStatus} />
+                              <ChevronRight size={11} />
+                              <StatusBadge status={entry.newStatus} />
+                            </span>
+                          )}
+                          {entry.action === "status_changed" && !entry.previousStatus && entry.newStatus && (
+                            <StatusBadge status={entry.newStatus} />
+                          )}
+                        </div>
+                        {entry.note && (
+                          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#374151", lineHeight: 1.5 }}>{entry.note}</p>
+                        )}
+                        <div style={{ display: "flex", gap: 12, marginTop: 4 }}>
+                          <span style={{ fontSize: 11, color: "#9ca3af" }}>{formatDateTime(entry.createdAt)}</span>
+                          {entry.performedBy && (
+                            <span style={{ fontSize: 11, color: "#6b7280", fontWeight: 600 }}>by {entry.performedBy}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Add Step */}
+        <div style={{ borderTop: "1px solid #e5e7eb", padding: "14px 20px", flexShrink: 0 }}>
+          {!addNote ? (
+            <Button size="sm" className="gap-1.5 bg-[#1e3a5f] hover:bg-[#16305a] w-full" onClick={() => setAddNote(true)}>
+              <Plus size={13} /> Add Resolution Step
+            </Button>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", display: "block", marginBottom: 3 }}>Step Type</label>
+                  <select value={noteForm.action} onChange={e => setNoteForm(f => ({ ...f, action: e.target.value }))}
+                    style={{ width: "100%", height: 34, border: "1px solid #e5e7eb", borderRadius: 6, padding: "0 8px", fontSize: 12, background: "#fff" }}>
+                    <option value="note_added">Add Note</option>
+                    <option value="status_changed">Change Status</option>
+                    <option value="assigned">Assigned</option>
+                    <option value="escalated">Escalated</option>
+                    <option value="resolved">Mark Resolved</option>
+                  </select>
+                </div>
+                {noteForm.action === "status_changed" ? (
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", display: "block", marginBottom: 3 }}>New Status</label>
+                    <select value={noteForm.newStatus} onChange={e => setNoteForm(f => ({ ...f, newStatus: e.target.value }))}
+                      style={{ width: "100%", height: 34, border: "1px solid #e5e7eb", borderRadius: 6, padding: "0 8px", fontSize: 12, background: "#fff" }}>
+                      <option value="">Select status…</option>
+                      {Object.entries(STATUSES).map(([s, [,, l]]) => <option key={s} value={s}>{l}</option>)}
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", display: "block", marginBottom: 3 }}>Performed By</label>
+                    <Input value={noteForm.performedBy} onChange={e => setNoteForm(f => ({ ...f, performedBy: e.target.value }))}
+                      placeholder="Name (optional)" className="h-[34px] text-xs" />
+                  </div>
+                )}
+              </div>
+              {noteForm.action === "status_changed" && (
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", display: "block", marginBottom: 3 }}>Performed By</label>
+                  <Input value={noteForm.performedBy} onChange={e => setNoteForm(f => ({ ...f, performedBy: e.target.value }))}
+                    placeholder="Name (optional)" className="h-[34px] text-xs" />
+                </div>
+              )}
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 600, color: "#374151", display: "block", marginBottom: 3 }}>Note / Description <span style={{ color: "#ef4444" }}>*</span></label>
+                <textarea value={noteForm.note} onChange={e => setNoteForm(f => ({ ...f, note: e.target.value }))} rows={2}
+                  placeholder="Describe what was done, decided, or communicated…"
+                  style={{ width: "100%", border: "1px solid #e5e7eb", borderRadius: 6, padding: "6px 10px", fontSize: 13, resize: "vertical" }} />
+              </div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                <Button variant="outline" size="sm" onClick={() => { setAddNote(false); setNoteForm({ action: "note_added", note: "", performedBy: "", newStatus: "" }); }}>Cancel</Button>
+                <Button size="sm" className="bg-[#1e3a5f] hover:bg-[#16305a]" onClick={addStep} disabled={saving}>{saving ? "Saving…" : "Save Step"}</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main Complaints Page ──────────────────────────────────────────────────────
 export default function ComplaintsPage() {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +250,7 @@ export default function ComplaintsPage() {
   const [editing, setEditing] = useState<Complaint | null>(null);
   const [form, setForm] = useState<Partial<Complaint>>(EMPTY);
   const [saving, setSaving] = useState(false);
+  const [historyFor, setHistoryFor] = useState<Complaint | null>(null);
   const { toast } = useToast();
 
   function load() {
@@ -87,6 +293,11 @@ export default function ComplaintsPage() {
     if (!confirm(`Delete complaint ${v.complaintNumber ?? ""}?`)) return;
     await fetch(`/api/front-desk/complaints/${v.id}`, { method: "DELETE" });
     toast({ title: "Deleted" }); load();
+  }
+
+  function handleStatusChangeFromHistory(updated: Complaint) {
+    setComplaints(cs => cs.map(c => c.id === updated.id ? { ...c, status: updated.status } : c));
+    if (historyFor?.id === updated.id) setHistoryFor(updated);
   }
 
   return (
@@ -136,7 +347,7 @@ export default function ComplaintsPage() {
             ) : complaints.length === 0 ? (
               <tr><td colSpan={9} style={{ padding: 32, textAlign: "center", color: "#9ca3af" }}>No complaints found.</td></tr>
             ) : complaints.map((v, i) => {
-              const [sbg, sc, sl] = STATUSES[v.status] ?? ["#f3f4f6", "#6b7280", v.status];
+              const [sbg, sc] = STATUSES[v.status] ?? ["#f3f4f6", "#6b7280"];
               return (
                 <tr key={v.id} style={{ borderBottom: "1px solid #f3f4f6", background: i % 2 === 0 ? "#fff" : "#f9fafb" }}>
                   <td style={{ padding: "8px 12px", color: "#6b7280" }}>{i + 1}</td>
@@ -157,8 +368,12 @@ export default function ComplaintsPage() {
                   </td>
                   <td style={{ padding: "8px 12px" }}>
                     <div style={{ display: "flex", gap: 4 }}>
-                      <button title="Edit" onClick={() => openEdit(v)} style={{ padding: 4, border: "none", background: "transparent", cursor: "pointer", color: "#6b7280" }}><Edit2 size={14} /></button>
-                      <button title="Delete" onClick={() => del(v)} style={{ padding: 4, border: "none", background: "transparent", cursor: "pointer", color: "#ef4444" }}><Trash2 size={14} /></button>
+                      <button title="Resolution History" onClick={() => setHistoryFor(v)}
+                        style={{ padding: 4, border: "none", background: "transparent", cursor: "pointer", color: "#6366f1" }}><History size={14} /></button>
+                      <button title="Edit" onClick={() => openEdit(v)}
+                        style={{ padding: 4, border: "none", background: "transparent", cursor: "pointer", color: "#6b7280" }}><Edit2 size={14} /></button>
+                      <button title="Delete" onClick={() => del(v)}
+                        style={{ padding: 4, border: "none", background: "transparent", cursor: "pointer", color: "#ef4444" }}><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>
@@ -167,6 +382,15 @@ export default function ComplaintsPage() {
           </tbody>
         </table>
       </div>
+
+      {/* History Modal */}
+      {historyFor && (
+        <HistoryModal
+          complaint={historyFor}
+          onClose={() => setHistoryFor(null)}
+          onStatusChange={handleStatusChangeFromHistory}
+        />
+      )}
 
       {/* Form Modal */}
       {showForm && (
