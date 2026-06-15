@@ -217,10 +217,12 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
     } as any;
 
     // Build class fields: multiple → multiClassIds; single → classId; none → both null
-    const classPayload = classIds.length > 1
-      ? { multiClassIds: classIds, classId: null }
-      : classIds.length === 1
-        ? { classId: classIds[0], multiClassIds: null }
+    // classIds is used by the "test" multi-select form; classId is used by the "term exam" single-select form
+    const effectiveClassIds = classIds.length > 0 ? classIds : (classId ? [classId] : []);
+    const classPayload = effectiveClassIds.length > 1
+      ? { multiClassIds: effectiveClassIds, classId: null }
+      : effectiveClassIds.length === 1
+        ? { classId: effectiveClassIds[0], multiClassIds: null }
         : { classId: null, multiClassIds: null };
 
     if (exam) {
