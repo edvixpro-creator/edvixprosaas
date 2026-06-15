@@ -14,6 +14,8 @@ import { logger } from "./lib/logger";
 import { createProxyMiddleware } from "http-proxy-middleware";
 
 const app: Express = express();
+// Disable ETags so mutated data always returns fresh 200 responses (never stale 304)
+app.set("etag", false);
 
 app.use(
   pinoHttp({

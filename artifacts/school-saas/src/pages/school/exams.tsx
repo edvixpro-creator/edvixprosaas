@@ -99,6 +99,9 @@ interface ExamFormProps {
 function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProps) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  // Use a ref so mutation onSuccess always sees the latest onSaved (avoids stale closures)
+  const onSavedRef = useRef(onSaved);
+  useEffect(() => { onSavedRef.current = onSaved; });
   const types = category === "test" ? TEST_TYPES : TERM_EXAM_TYPES;
 
   const toDateStr = (d: Date | string | null | undefined) =>
@@ -151,7 +154,7 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
       onSuccess: (created: any) => {
         qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
         qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
-        onSaved?.(created);
+        onSavedRef.current?.(created);
         onClose();
         toast({ title: "Exam created" });
       },
@@ -160,8 +163,9 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
   const updateExam = useUpdateExam({
     mutation: {
       onSuccess: (updated: any) => {
+        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
         qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
-        onSaved?.(updated);
+        onSavedRef.current?.(updated);
         onClose();
         toast({ title: "Exam updated" });
       },
