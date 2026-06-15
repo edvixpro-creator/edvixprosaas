@@ -967,6 +967,7 @@ function MarksEntryTab() {
   const [meFilterClass, setMeFilterClass] = useState("");
   const [meFilterSection, setMeFilterSection] = useState("");
   const [meFilterSubject, setMeFilterSubject] = useState("");
+  const [sectionSelectOpen, setSectionSelectOpen] = useState(false);
 
   const { data: allExams } = useListExams({}, { query: { queryKey: getListExamsQueryKey() } });
   const { data: meClasses } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
@@ -984,7 +985,11 @@ function MarksEntryTab() {
     [meAllSubjects, meFilterClass]);
 
   const exams = useMemo(() => (allExams ?? []).filter(e => {
-    if (meFilterClass && e.classId && e.classId !== meFilterClass) return false;
+    if (meFilterClass) {
+      const inSingle = e.classId === meFilterClass;
+      const inMulti = (e as any).multiClassIds?.includes(meFilterClass);
+      if (!inSingle && !inMulti) return false;
+    }
     if (meFilterSection && (e as any).sectionId && (e as any).sectionId !== meFilterSection) return false;
     if (meFilterSubject && e.subjectId && e.subjectId !== meFilterSubject) return false;
     return true;
@@ -1097,31 +1102,7 @@ function MarksEntryTab() {
         <div className="px-5 py-4 border-b">
           <h3 className="text-base font-semibold text-gray-900">Update Exam Results</h3>
         </div>
-        <div className="px-5 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Select Exam */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-gray-600">Select Exam</label>
-            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLocalMarks({}); }}>
-              <SelectTrigger className="h-10">
-                <SelectValue placeholder="select an option" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="_none_">select an option</SelectItem>
-                {exams.length === 0 ? (
-                  <div className="py-3 px-3 text-xs text-muted-foreground text-center">
-                    No exams found. Create exams in the Exams tab first.
-                  </div>
-                ) : (
-                  exams.map(e => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {e.name}{e.subjectName ? ` / ${e.subjectName}` : ""}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-
+        <div className="px-5 py-5 grid grid-cols-1 sm:grid-cols-4 gap-4">
           {/* Class */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-gray-600">Class</label>
@@ -1132,6 +1113,7 @@ function MarksEntryTab() {
               setMeFilterSubject("");
               setExamId("");
               setLocalMarks({});
+              if (val) setSectionSelectOpen(true);
             }}>
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Select Class" />
@@ -1147,18 +1129,67 @@ function MarksEntryTab() {
             </Select>
           </div>
 
+          {/* Section */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-gray-600">Section</label>
+            <Select
+              open={sectionSelectOpen}
+              onOpenChange={setSectionSelectOpen}
+              value={meFilterSection || "_all_"}
+              onValueChange={v => {
+                setMeFilterSection(v === "_all_" ? "" : v);
+                setExamId("");
+                setLocalMarks({});
+              }}
+            >
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="All Sections" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all_">All Sections</SelectItem>
+                {meSections.map((s: any) => (
+                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Subject */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-gray-600">Select Subject / Course</label>
+            <label className="text-sm font-medium text-gray-600">Subject</label>
             <Select value={meFilterSubject || "_all_"} onValueChange={v => { setMeFilterSubject(v === "_all_" ? "" : v); setExamId(""); setLocalMarks({}); }}>
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Select Subject" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="_all_">Select Subject</SelectItem>
+                <SelectItem value="_all_">All Subjects</SelectItem>
                 {meSubjects.map((s: any) => (
                   <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Select Exam */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-gray-600">Exam</label>
+            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLocalMarks({}); }}>
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="Select Exam" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none_">Select Exam</SelectItem>
+                {exams.length === 0 ? (
+                  <div className="py-3 px-3 text-xs text-muted-foreground text-center">
+                    No exams found
+                  </div>
+                ) : (
+                  exams.map(e => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.name}{e.subjectName ? ` / ${e.subjectName}` : ""}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </div>
