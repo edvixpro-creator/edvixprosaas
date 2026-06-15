@@ -42,16 +42,18 @@ function SectionHeading({ icon, label, color }: { icon: React.ReactNode; label: 
 export interface StudentFullFormProps {
   initial: Student;
   classes: { id: string; name: string }[];
+  sections: { id: string; name: string; classId: string }[];
   onSave: (data: StudentInput) => void;
   onCancel: () => void;
   saving: boolean;
 }
 
-export function StudentFullEditForm({ initial, classes, onSave, onCancel, saving }: StudentFullFormProps) {
+export function StudentFullEditForm({ initial, classes, sections, onSave, onCancel, saving }: StudentFullFormProps) {
   const [form, setForm] = useState({
     admissionNo: initial.admissionNo ?? "",
     classRollNo: (initial as any).classRollNo ?? "",
     classId: initial.classId ?? "",
+    sectionId: (initial as any).sectionId ?? "",
     admissionDate: initial.enrolledAt ? initial.enrolledAt.slice(0, 10) : "",
     discount: "",
     studentName: `${initial.firstName} ${initial.lastName}`.trim(),
@@ -114,6 +116,7 @@ export function StudentFullEditForm({ initial, classes, onSave, onCancel, saving
       admissionNo: form.admissionNo || null,
       classRollNo: form.classRollNo || null,
       classId: form.classId || null,
+      sectionId: form.sectionId || null,
       gender: form.gender || null,
       dateOfBirth: form.dateOfBirth || null,
       email: form.email || null,
@@ -209,10 +212,21 @@ export function StudentFullEditForm({ initial, classes, onSave, onCancel, saving
           </div>
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Class</Label>
-            <Select value={form.classId} onValueChange={(v) => setForm((p) => ({ ...p, classId: v }))}>
+            <Select value={form.classId} onValueChange={(v) => setForm((p) => ({ ...p, classId: v, sectionId: "" }))}>
               <SelectTrigger><SelectValue placeholder="Select Class" /></SelectTrigger>
               <SelectContent>
                 {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Section</Label>
+            <Select value={form.sectionId} onValueChange={(v) => setForm((p) => ({ ...p, sectionId: v }))}>
+              <SelectTrigger><SelectValue placeholder="Select Section" /></SelectTrigger>
+              <SelectContent>
+                {sections.filter(s => s.classId === form.classId).map((s) => (
+                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

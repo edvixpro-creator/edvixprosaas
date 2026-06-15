@@ -1073,19 +1073,20 @@ router.get("/grades", async (req, res): Promise<void> => {
       : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
-  // Look up section name from exam's sectionId
-  let rosterSectionName: string | null = null;
-  if (exam.sectionId) {
-    const [sec] = await db.select({ name: sectionsTable.name }).from(sectionsTable)
-      .where(and(eq(sectionsTable.schoolId, ctx.schoolId!), eq(sectionsTable.id, exam.sectionId)));
-    rosterSectionName = sec?.name ?? null;
-  }
+  // Look up section names from each student's own sectionId
+  const studentSectionIds = [...new Set(students.map(s => (s as any).sectionId).filter(Boolean))] as string[];
+  const sectionRows = studentSectionIds.length > 0
+    ? await db.select({ id: sectionsTable.id, name: sectionsTable.name }).from(sectionsTable)
+        .where(and(eq(sectionsTable.schoolId, ctx.schoolId!), inArray(sectionsTable.id, studentSectionIds)))
+    : [];
+  const sectionMap = new Map(sectionRows.map(r => [r.id, r.name]));
   res.json(GetGradeRosterResponse.parse({
     exam,
     entries: students.map(s => {
       const g = byStudent.get(s.id);
       const m = g?.marks ?? null;
       const isAbsent = g?.isAbsent ?? false;
+      const sid = (s as any).sectionId as string | null | undefined;
       return {
         studentId: s.id,
         studentName: `${s.firstName} ${s.lastName}`,
@@ -1094,7 +1095,7 @@ router.get("/grades", async (req, res): Promise<void> => {
         isAbsent,
         teacherRemarks: g?.teacherRemarks ?? null,
         guardianName: s.guardianName ?? null,
-        sectionName: rosterSectionName,
+        sectionName: sid ? (sectionMap.get(sid) ?? null) : null,
       };
     }),
   }));

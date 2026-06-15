@@ -7,6 +7,8 @@ import {
   useUpdateStudent,
   useListClasses,
   getListClassesQueryKey,
+  useListSections,
+  getListSectionsQueryKey,
   useListFeeInvoices,
 } from "@workspace/api-client-react";
 import type { Student, StudentInput } from "@workspace/api-client-react";
@@ -295,6 +297,9 @@ export default function ActiveStudentsPage() {
   const { data: classes = [] } = useListClasses(
     { query: { queryKey: getListClassesQueryKey() } },
   );
+  const { data: sections = [] } = useListSections(undefined, {
+    query: { queryKey: getListSectionsQueryKey() },
+  });
   const { data: allInvoices = [] } = useListFeeInvoices({});
 
   const feeBalanceMap = useMemo(() => {
@@ -542,6 +547,7 @@ export default function ActiveStudentsPage() {
         <StudentFullEditForm
           initial={editStudent}
           classes={classes}
+          sections={sections.map(s => ({ id: s.id, name: s.name, classId: s.classId }))}
           onSave={handleEdit}
           onCancel={() => setEditStudent(null)}
           saving={updateStudent.isPending}

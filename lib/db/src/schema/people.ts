@@ -17,6 +17,7 @@ export const studentsTable = pgTable("students", {
   admissionNo: text("admission_no").notNull(),
   classRollNo: text("class_roll_no"),
   classId: uuid("class_id"),
+  sectionId: uuid("section_id"),
   gender: text("gender"),
   dateOfBirth: date("date_of_birth", { mode: "string" }),
   guardianName: text("guardian_name"),
