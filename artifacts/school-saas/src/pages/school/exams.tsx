@@ -91,11 +91,12 @@ function fmt(d: unknown) {
 interface ExamFormProps {
   open: boolean;
   onClose: () => void;
+  onSaved?: (exam: Exam) => void;
   category: "test" | "term_exam";
   exam?: Exam | null;
 }
 
-function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
+function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProps) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const types = category === "test" ? TEST_TYPES : TERM_EXAM_TYPES;
@@ -147,9 +148,10 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
 
   const createExam = useCreateExam({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (created: any) => {
         qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
         qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
+        onSaved?.(created);
         onClose();
         toast({ title: "Exam created" });
       },
@@ -158,11 +160,8 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const updateExam = useUpdateExam({
     mutation: {
       onSuccess: (updated: any) => {
-        // Directly patch the cache so a 304 HTTP response doesn't hide the change
-        qc.setQueryData(getListExamsQueryKey(), (old: any) =>
-          Array.isArray(old) ? old.map((e: any) => e.id === updated.id ? updated : e) : old
-        );
         qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
+        onSaved?.(updated);
         onClose();
         toast({ title: "Exam updated" });
       },
@@ -663,6 +662,15 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
         key={editExam?.id ?? "new"}
         open={formOpen}
         onClose={() => { setFormOpen(false); setEditExam(null); }}
+        onSaved={(saved: any) => {
+          // Directly update the parameterized cache key this tab is reading from
+          qc.setQueryData(getListExamsQueryKey(params), (old: any) => {
+            if (!Array.isArray(old)) return old;
+            const idx = old.findIndex((e: any) => e.id === saved.id);
+            if (idx === -1) return [...old, saved];
+            return old.map((e: any) => e.id === saved.id ? saved : e);
+          });
+        }}
         category={category}
         exam={editExam}
       />
