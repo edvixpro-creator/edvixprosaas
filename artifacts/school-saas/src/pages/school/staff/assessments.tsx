@@ -794,32 +794,86 @@ export default function StaffAssessmentsPage() {
       {/* ── Score Entry Dialog ────────────────────────────────────────────── */}
       <Dialog open={!!scoreDialog} onOpenChange={() => setScoreDialog(null)}>
         <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><Star size={16} className="text-indigo-600" /> Enter Scores — {scoreDialog ? staffName(scoreDialog.assessment.staffId) : ""}</DialogTitle></DialogHeader>
-          <div className="space-y-3 py-2 max-h-[60vh] overflow-y-auto pr-1">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Star size={16} className="text-indigo-600" />
+              Enter Scores — {scoreDialog ? staffName(scoreDialog.assessment.staffId) : ""}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 max-h-[65vh] overflow-y-auto pr-1">
             {scoreDialog && (criteria[scoreDialog.assessment.cycleId] ?? []).length === 0
               ? <div className="text-center py-8 text-slate-400"><AlertCircle size={24} className="mx-auto mb-2 opacity-40" /><p className="text-sm">No criteria defined for this cycle.<br/>Add criteria first in the Cycles tab.</p></div>
-              : (criteria[scoreDialog?.assessment.cycleId ?? ""] ?? []).map(c => (
-                  <div key={c.id} className="bg-slate-50 rounded-xl p-3 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-slate-700">{c.name}</label>
-                      <span className="text-[11px] text-slate-400">Max: {c.maxScore} · Weight: {c.weightage}%</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Input type="number" min={0} max={c.maxScore} step={0.5}
-                        className="h-8 text-sm w-24"
-                        value={scoreValues[c.id] ?? ""}
-                        onChange={e => setScoreValues(prev => ({ ...prev, [c.id]: Math.min(parseFloat(e.target.value) || 0, c.maxScore) }))}
-                        placeholder={`/ ${c.maxScore}`}
-                      />
-                      <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-indigo-500 rounded-full transition-all" style={{ width: `${Math.min(100, ((scoreValues[c.id] ?? 0) / c.maxScore) * 100)}%` }} />
+              : (criteria[scoreDialog?.assessment.cycleId ?? ""] ?? []).map(c => {
+                  const pct = scoreValues[c.id] != null ? Math.min(100, (scoreValues[c.id] / c.maxScore) * 100) : 0;
+                  const barColor = pct >= 90 ? "bg-emerald-500" : pct >= 75 ? "bg-blue-500" : pct >= 60 ? "bg-amber-500" : scoreValues[c.id] != null ? "bg-red-400" : "bg-indigo-400";
+                  return (
+                    <div key={c.id} className="bg-slate-50 rounded-xl p-3 space-y-1.5 border border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700">{c.name}</label>
+                        <span className="text-[11px] text-slate-400">Max: {c.maxScore} · Wt: {c.weightage}%</span>
                       </div>
-                      <span className="text-xs font-bold text-indigo-600 w-10 text-right">{scoreValues[c.id] != null ? `${((scoreValues[c.id] / c.maxScore) * 100).toFixed(0)}%` : "—"}</span>
+                      <div className="flex items-center gap-2">
+                        <Input type="number" min={0} max={c.maxScore} step={0.5}
+                          className="h-8 text-sm w-24 shrink-0"
+                          value={scoreValues[c.id] ?? ""}
+                          onChange={e => setScoreValues(prev => ({ ...prev, [c.id]: Math.min(parseFloat(e.target.value) || 0, c.maxScore) }))}
+                          placeholder={`/ ${c.maxScore}`}
+                        />
+                        <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className={`text-xs font-bold w-10 text-right ${pct >= 90 ? "text-emerald-600" : pct >= 75 ? "text-blue-600" : pct >= 60 ? "text-amber-600" : scoreValues[c.id] != null ? "text-red-500" : "text-slate-400"}`}>
+                          {scoreValues[c.id] != null ? `${pct.toFixed(0)}%` : "—"}
+                        </span>
+                      </div>
+                      <Input className="h-7 text-xs" placeholder="Remarks (optional)" value={scoreRemarks[c.id] ?? ""} onChange={e => setScoreRemarks(prev => ({ ...prev, [c.id]: e.target.value }))} />
                     </div>
-                    <Input className="h-7 text-xs" placeholder="Remarks (optional)" value={scoreRemarks[c.id] ?? ""} onChange={e => setScoreRemarks(prev => ({ ...prev, [c.id]: e.target.value }))} />
-                  </div>
-                ))
+                  );
+                })
             }
+
+            {/* ── AI Performance Remarks ─────────────────────────────────── */}
+            {scoreDialog?.assessment.status === "completed" && (
+              <div className="mt-2 rounded-2xl overflow-hidden border border-violet-100 shadow-sm">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-600 to-purple-600">
+                  <div className="flex items-center gap-2">
+                    <Brain size={14} className="text-white/90" />
+                    <span className="text-xs font-bold text-white tracking-wide uppercase">AI Performance Remarks</span>
+                  </div>
+                  {!scoreDialog.assessment.aiRemarks && !generatingAI && (
+                    <button
+                      onClick={async () => {
+                        setGeneratingAI(true);
+                        const res = await fetch(`/api/staff-assessment/assessments/${scoreDialog.assessment.id}/ai-remarks`, { method: "POST", credentials: "include" }).then(r => r.json()).catch(() => null);
+                        if (res?.remarks) {
+                          setAssessments(prev => prev.map(a => a.id === scoreDialog.assessment.id ? { ...a, aiRemarks: res.remarks } : a));
+                          setScoreDialog(prev => prev ? { assessment: { ...prev.assessment, aiRemarks: res.remarks } } : prev);
+                        }
+                        setGeneratingAI(false);
+                      }}
+                      className="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 transition-colors text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg"
+                    >
+                      <Wand2 size={11} /> Generate
+                    </button>
+                  )}
+                </div>
+                <div className="bg-violet-50 px-4 py-3 min-h-[60px] flex items-center">
+                  {generatingAI ? (
+                    <div className="flex items-center gap-3 w-full justify-center py-3">
+                      <div className="w-5 h-5 rounded-full border-2 border-violet-300 border-t-violet-600 animate-spin" />
+                      <span className="text-xs text-violet-500 font-medium">Analysing performance data…</span>
+                    </div>
+                  ) : scoreDialog.assessment.aiRemarks ? (
+                    <p className="text-sm text-slate-700 leading-relaxed">{scoreDialog.assessment.aiRemarks}</p>
+                  ) : (
+                    <div className="flex items-center gap-2 text-violet-400 w-full justify-center py-2">
+                      <Wand2 size={14} className="opacity-60" />
+                      <span className="text-xs">Click Generate to create an AI-powered performance summary</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setScoreDialog(null)}>Cancel</Button>
@@ -830,17 +884,39 @@ export default function StaffAssessmentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ── AI Remarks Dialog ─────────────────────────────────────────────── */}
+      {/* ── AI Remarks Dialog (standalone via table AI button) ────────────── */}
       <Dialog open={!!remarksDialog} onOpenChange={() => setRemarksDialog(null)}>
         <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><Brain size={16} className="text-violet-600" /> AI Performance Remarks</DialogTitle></DialogHeader>
-          <div className="py-2">
-            {generatingAI
-              ? <div className="flex flex-col items-center justify-center py-12 text-slate-400"><div className="w-8 h-8 rounded-full border-2 border-violet-300 border-t-violet-600 animate-spin mb-3" /><p className="text-sm">Generating analysis…</p></div>
-              : remarksDialog?.assessment.aiRemarks
-                ? <div className="bg-violet-50 border border-violet-100 rounded-xl p-4 text-sm text-slate-700 leading-relaxed">{remarksDialog.assessment.aiRemarks}</div>
-                : <div className="text-center py-8 text-slate-400"><AlertCircle size={24} className="mx-auto mb-2 opacity-40" /><p className="text-sm">Complete the evaluation first to generate AI remarks</p></div>
-            }
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain size={16} className="text-violet-600" /> AI Performance Remarks
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-2 space-y-3">
+            {generatingAI ? (
+              <div className="flex flex-col items-center justify-center py-12 gap-3">
+                <div className="w-10 h-10 rounded-full border-2 border-violet-200 border-t-violet-600 animate-spin" />
+                <p className="text-sm text-slate-500 font-medium">Analysing performance data…</p>
+                <p className="text-xs text-slate-400">This takes a moment</p>
+              </div>
+            ) : remarksDialog?.assessment.aiRemarks ? (
+              <>
+                <div className="flex items-center gap-2 px-1">
+                  <div className="w-2 h-2 rounded-full bg-violet-500" />
+                  <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">AI-Generated Analysis</span>
+                </div>
+                <div className="bg-violet-50 border border-violet-100 rounded-2xl p-4 text-sm text-slate-700 leading-relaxed shadow-inner">
+                  {remarksDialog.assessment.aiRemarks}
+                </div>
+                <p className="text-[11px] text-slate-400 text-center">Generated based on individual criterion scores and weightage</p>
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
+                <AlertCircle size={28} className="opacity-30" />
+                <p className="text-sm font-medium">Remarks not available</p>
+                <p className="text-xs">Complete the evaluation to generate AI remarks</p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setRemarksDialog(null)}>Close</Button>
