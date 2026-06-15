@@ -29,13 +29,14 @@ export function getRemarkForPct(pct: number | null, configs: RemarkConfig[]): Re
 }
 
 export function RemarkIconBadge({
-  icon, grade, comment, size = 16,
+  icon, grade, comment, size = 16, onClick,
 }: {
-  icon: string; grade: string; comment: string; size?: number;
+  icon: string; grade: string; comment: string; size?: number; onClick?: () => void;
 }) {
   return (
     <span
-      style={{ position: "relative", display: "inline-flex" }}
+      style={{ position: "relative", display: "inline-flex", cursor: onClick ? "pointer" : "default" }}
+      onClick={onClick}
       onMouseEnter={e => {
         const el = e.currentTarget.querySelector<HTMLElement>(".remark-tip");
         if (el) { el.style.opacity = "1"; el.style.pointerEvents = "auto"; }
@@ -86,9 +87,9 @@ export function useRemarkConfigs() {
   return data;
 }
 
-export function RemarkBadge({ studentId, size }: { studentId: string; size?: number }) {
+export function RemarkBadge({ studentId, size, onClick }: { studentId: string; size?: number; onClick?: () => void }) {
   const { remarkMap } = useStudentRemarks();
   const remark = remarkMap.get(studentId);
   if (!remark) return null;
-  return <RemarkIconBadge icon={remark.icon} grade={remark.grade} comment={remark.comment} size={size} />;
+  return <RemarkIconBadge icon={remark.icon} grade={remark.grade} comment={remark.comment} size={size} onClick={onClick} />;
 }

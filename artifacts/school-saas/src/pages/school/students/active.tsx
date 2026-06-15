@@ -582,7 +582,7 @@ export default function ActiveStudentsPage() {
                         <div className="flex items-center gap-2">
                           <StudentAvatar photoUrl={student.photoUrl} gender={student.gender} feeBalance={feeBalanceMap[student.id] ?? 0} />
                           <span>{student.firstName} {student.lastName}</span>
-                          <RemarkBadge studentId={student.id} />
+                          <RemarkBadge studentId={student.id} onClick={() => setPerfStudentId(student.id)} />
                         </div>
                       </TableCell>
                       <TableCell>{student.admissionNo ?? "-"}</TableCell>
@@ -1145,7 +1145,7 @@ export default function ActiveStudentsPage() {
                       >
                         {student.firstName} {student.lastName}
                       </span>
-                      <RemarkBadge studentId={student.id} />
+                      <RemarkBadge studentId={student.id} onClick={() => setPerfStudentId(student.id)} />
                     </div>
                   </TableCell>
                   <TableCell className="text-sm">{student.guardianName ?? "-"}</TableCell>
