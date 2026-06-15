@@ -851,6 +851,7 @@ function ResultsTab() {
   const [rtFilterClass, setRtFilterClass] = useState("");
   const [rtFilterSection, setRtFilterSection] = useState("");
   const [rtFilterSubject, setRtFilterSubject] = useState("");
+  const [showFullClass, setShowFullClass] = useState(false);
 
   const { data: allExams } = useListExams({}, { query: { queryKey: getListExamsQueryKey() } });
   const { data: rtClasses } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
@@ -884,6 +885,24 @@ function ResultsTab() {
     query: { enabled: !!examId, queryKey: getGetExamClassResultsQueryKey(examId) },
   });
   const { data: me } = useGetMe({ query: { queryKey: getGetMeQueryKey() } });
+
+  const { data: classOverview, isLoading: classOverviewLoading } = useQuery({
+    queryKey: ["class-overview", rtFilterClass],
+    queryFn: async () => {
+      const r = await fetch(`/api/exams/class-overview?classId=${rtFilterClass}`);
+      if (!r.ok) throw new Error("Failed");
+      return r.json() as Promise<{
+        classId: string; className: string;
+        exams: { id: string; name: string; maxMarks: number; subjectName: string | null; date: string | null }[];
+        students: {
+          studentId: string; studentName: string; admissionNo: string | null;
+          overallPercent: number | null; overallGrade: string | null; rank: number | null;
+          exams: Record<string, { marks: number | null; percentage: number | null; grade: string | null; isAbsent: boolean }>;
+        }[];
+      }>;
+    },
+    enabled: showFullClass && !!rtFilterClass,
+  });
 
   const PRINT_COLS = [
     { key: "no",        label: "#" },
@@ -1010,26 +1029,79 @@ function ResultsTab() {
         </Select>
       </div>
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex-1 min-w-48">
-          <Select value={examId} onValueChange={setExamId}>
-            <SelectTrigger><SelectValue placeholder="Select an exam..." /></SelectTrigger>
-            <SelectContent>
-              {exams?.map(e => (
-                <SelectItem key={e.id} value={e.id}>
-                  {e.name}{e.className ? ` — ${e.className}` : ""}{e.subjectName ? ` / ${e.subjectName}` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {results && (
+        {!showFullClass && (
+          <div className="flex-1 min-w-48">
+            <Select value={examId} onValueChange={setExamId}>
+              <SelectTrigger><SelectValue placeholder="Select an exam..." /></SelectTrigger>
+              <SelectContent>
+                {exams?.map(e => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.name}{e.className ? ` — ${e.className}` : ""}{e.subjectName ? ` / ${e.subjectName}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {rtFilterClass && (
+          <Button
+            variant={showFullClass ? "default" : "outline"}
+            size="sm"
+            onClick={() => setShowFullClass(v => !v)}
+          >
+            <Users className="h-4 w-4 mr-1" />
+            {showFullClass ? "Single Exam View" : "Full Class View"}
+          </Button>
+        )}
+        {!showFullClass && results && (
           <Button variant="outline" size="sm" onClick={() => setShowPrintDialog(true)}>
+            <Printer className="h-4 w-4 mr-1" />Print
+          </Button>
+        )}
+        {showFullClass && classOverview && (
+          <Button variant="outline" size="sm" onClick={() => {
+            const schoolName = (me as any)?.activeSchoolName ?? "";
+            const schoolAddr = (me as any)?.activeSchoolAddress ?? "";
+            const co = classOverview;
+            const examCols = co.exams.map(e => `<th>${e.name}${e.subjectName ? `<br/><small>${e.subjectName}</small>` : ""}<br/><small>/${e.maxMarks}</small></th>`).join("");
+            const rows = co.students.map((s, i) => {
+              const cells = co.exams.map(e => {
+                const er = s.exams[e.id];
+                if (!er) return "<td>—</td>";
+                if (er.isAbsent) return `<td style="color:#888">Abs</td>`;
+                return `<td>${er.marks ?? "—"}<br/><small style="color:#555">${er.grade ?? ""}</small></td>`;
+              }).join("");
+              return `<tr><td>${i+1}</td><td>${s.admissionNo ?? "—"}</td><td>${s.studentName}</td>${cells}<td>${s.overallPercent != null ? s.overallPercent + "%" : "—"}</td><td>${s.overallGrade ?? "—"}</td><td>${s.rank ?? "—"}</td></tr>`;
+            }).join("");
+            const w = window.open("", "_blank");
+            if (!w) return;
+            w.document.write(`<html><head><title>Class Results — ${co.className}</title><style>
+              body{font-family:Arial;padding:20px;font-size:11px}
+              .sh{text-align:center;border-bottom:2px solid #222;padding-bottom:10px;margin-bottom:14px}
+              .sh h1{margin:0 0 2px;font-size:20px;font-weight:800}
+              .sh p{margin:0;color:#555;font-size:10px}
+              h2{font-size:13px;margin:0 0 4px}
+              table{width:100%;border-collapse:collapse;margin-top:8px}
+              th,td{border:1px solid #ccc;padding:4px 6px;text-align:center}
+              th{background:#f4f4f4;font-weight:700}
+              td:nth-child(3){text-align:left}th:nth-child(3){text-align:left}
+              small{font-size:9px}
+            </style></head><body>
+              <div class="sh"><h1>${schoolName || "School Name"}</h1>${schoolAddr ? `<p>${schoolAddr}</p>` : ""}</div>
+              <h2>Full Class Results — ${co.className}</h2>
+              <p style="color:#555;font-size:10px;margin:2px 0">${co.students.length} students · ${co.exams.length} exams</p>
+              <table><thead><tr><th>#</th><th>Adm #</th><th>Student</th>${examCols}<th>Avg %</th><th>Grade</th><th>Rank</th></tr></thead>
+              <tbody>${rows}</tbody></table>
+            </body></html>`);
+            w.document.close();
+            w.print();
+          }}>
             <Printer className="h-4 w-4 mr-1" />Print
           </Button>
         )}
       </div>
 
-      {results && (
+      {!showFullClass && results && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {statsCards.map(s => (
@@ -1055,7 +1127,83 @@ function ResultsTab() {
         </>
       )}
 
-      {examId ? (
+      {/* ── Full Class View ─────────────────────────────────── */}
+      {showFullClass && (
+        rtFilterClass ? (
+          classOverviewLoading ? (
+            <Skeleton className="h-64" />
+          ) : classOverview ? (
+            <div className="border rounded-md bg-card overflow-x-auto">
+              <div className="px-4 py-3 border-b flex items-center justify-between">
+                <div>
+                  <p className="font-semibold text-sm">{classOverview.className}</p>
+                  <p className="text-xs text-muted-foreground">{classOverview.students.length} students · {classOverview.exams.length} exams</p>
+                </div>
+              </div>
+              {classOverview.exams.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground text-sm">No exams found for this class.</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-8 text-center">#</TableHead>
+                      <TableHead className="w-24">Adm #</TableHead>
+                      <TableHead className="min-w-40">Student</TableHead>
+                      {classOverview.exams.map(e => (
+                        <TableHead key={e.id} className="text-center min-w-28">
+                          <div className="text-xs font-semibold leading-tight">{e.name}</div>
+                          {e.subjectName && <div className="text-xs text-muted-foreground font-normal">{e.subjectName}</div>}
+                          <div className="text-xs text-muted-foreground font-normal">/{e.maxMarks}</div>
+                        </TableHead>
+                      ))}
+                      <TableHead className="text-center w-16">Avg %</TableHead>
+                      <TableHead className="text-center w-16">Grade</TableHead>
+                      <TableHead className="text-center w-14">Rank</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {classOverview.students.map((s, idx) => (
+                      <TableRow key={s.studentId}>
+                        <TableCell className="text-center text-muted-foreground text-sm">{idx + 1}</TableCell>
+                        <TableCell className="text-muted-foreground text-sm">{s.admissionNo ?? "—"}</TableCell>
+                        <TableCell className="font-medium">{s.studentName}</TableCell>
+                        {classOverview.exams.map(e => {
+                          const er = s.exams[e.id];
+                          if (!er) return <TableCell key={e.id} className="text-center text-muted-foreground">—</TableCell>;
+                          if (er.isAbsent) return (
+                            <TableCell key={e.id} className="text-center">
+                              <Badge variant="outline" className="bg-yellow-50 text-yellow-700 text-xs">Abs</Badge>
+                            </TableCell>
+                          );
+                          return (
+                            <TableCell key={e.id} className="text-center">
+                              <div className="font-medium text-sm">{er.marks ?? "—"}</div>
+                              {er.grade && <div className="text-xs text-muted-foreground">{er.grade}</div>}
+                            </TableCell>
+                          );
+                        })}
+                        <TableCell className="text-center font-medium text-sm">
+                          {s.overallPercent != null ? `${s.overallPercent}%` : "—"}
+                        </TableCell>
+                        <TableCell className="text-center font-semibold text-sm">{s.overallGrade ?? "—"}</TableCell>
+                        <TableCell className="text-center font-medium text-sm">{s.rank ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          ) : null
+        ) : (
+          <div className="text-center py-16 text-muted-foreground border rounded-md border-dashed">
+            <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
+            <p>Select a class above to view the full class results</p>
+          </div>
+        )
+      )}
+
+      {/* ── Single Exam View ─────────────────────────────── */}
+      {!showFullClass && examId ? (
         isLoading ? (
           <Skeleton className="h-64" />
         ) : results ? (

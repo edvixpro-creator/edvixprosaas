@@ -820,6 +820,114 @@ router.patch("/exams/:examId", async (req, res): Promise<void> => {
   res.json(ListExamsResponse.element.parse(await serializeExam(ctx.schoolId!, updated.id)));
 });
 
+// GET /exams/class-overview?classId=xxx  — full class results matrix
+router.get("/exams/class-overview", async (req, res): Promise<void> => {
+  const { classId } = req.query as { classId?: string };
+  if (!classId) { res.status(400).json({ error: "classId is required" }); return; }
+  const ctx = getCtx(req);
+  const schoolId = ctx.schoolId!;
+
+  // Class info
+  const [cls] = await db.select().from(classesTable)
+    .where(and(eq(classesTable.schoolId, schoolId), eq(classesTable.id, classId)));
+  if (!cls) { res.status(404).json({ error: "Class not found" }); return; }
+
+  // All exams for this class
+  const examRows = await db.select().from(examsTable)
+    .where(and(eq(examsTable.schoolId, schoolId), eq(examsTable.classId, classId)))
+    .orderBy(examsTable.date);
+
+  // Serialize exams (name + subject name)
+  const examIds = examRows.map(e => e.id);
+  const subjectIds = [...new Set(examRows.map(e => e.subjectId).filter(Boolean) as string[])];
+  const subjectMap = new Map<string, string>();
+  if (subjectIds.length > 0) {
+    const subs = await db.select().from(subjectsTable)
+      .where(and(eq(subjectsTable.schoolId, schoolId), inArray(subjectsTable.id, subjectIds)));
+    subs.forEach(s => subjectMap.set(s.id, s.name));
+  }
+  const exams = examRows.map(e => ({
+    id: e.id,
+    name: e.name,
+    maxMarks: e.maxMarks,
+    subjectName: e.subjectId ? (subjectMap.get(e.subjectId) ?? null) : null,
+    date: e.date ?? null,
+  }));
+
+  // All students in class
+  const students = await db.select().from(studentsTable)
+    .where(and(eq(studentsTable.schoolId, schoolId), eq(studentsTable.classId, classId)))
+    .orderBy(studentsTable.lastName);
+
+  // All grades for these exams
+  const allGrades = examIds.length > 0
+    ? await db.select().from(gradesTable)
+        .where(and(eq(gradesTable.schoolId, schoolId), inArray(gradesTable.examId, examIds)))
+    : [];
+
+  // Grade config for grade bands
+  const gradeConfig = await db.select().from(gradeConfigTable)
+    .where(eq(gradeConfigTable.schoolId, schoolId))
+    .orderBy(gradeConfigTable.minPercent);
+
+  function gradeLetter(pct: number) {
+    if (pct >= 90) return "A+"; if (pct >= 80) return "A"; if (pct >= 70) return "B+";
+    if (pct >= 60) return "B";  if (pct >= 50) return "C"; if (pct >= 40) return "D"; return "F";
+  }
+  function getGrade(pct: number | null) {
+    if (pct == null) return null;
+    if (gradeConfig.length > 0) {
+      const band = gradeConfig.find(b => pct >= b.minPercent && pct <= b.maxPercent);
+      return band ? band.label : gradeLetter(pct);
+    }
+    return gradeLetter(pct);
+  }
+
+  // Build grade lookup: examId → studentId → grade row
+  const gradeMap = new Map<string, Map<string, typeof allGrades[number]>>();
+  for (const g of allGrades) {
+    if (!gradeMap.has(g.examId)) gradeMap.set(g.examId, new Map());
+    gradeMap.get(g.examId)!.set(g.studentId, g);
+  }
+
+  const studentRows = students.map(s => {
+    const examResults: Record<string, { marks: number | null; percentage: number | null; grade: string | null; isAbsent: boolean }> = {};
+    let totalPct = 0; let pctCount = 0;
+
+    for (const e of examRows) {
+      const g = gradeMap.get(e.id)?.get(s.id);
+      const isAbsent = g?.isAbsent ?? false;
+      const marks = isAbsent ? null : (g?.marks ?? null);
+      const pct = marks != null ? Math.round((marks / e.maxMarks) * 1000) / 10 : null;
+      if (pct != null) { totalPct += pct; pctCount++; }
+      examResults[e.id] = { marks, percentage: pct, grade: getGrade(pct), isAbsent };
+    }
+
+    const overallPercent = pctCount > 0 ? Math.round(totalPct / pctCount * 10) / 10 : null;
+    return {
+      studentId: s.id,
+      studentName: `${s.firstName} ${s.lastName}`,
+      admissionNo: s.admissionNo ?? null,
+      overallPercent,
+      overallGrade: getGrade(overallPercent),
+      exams: examResults,
+      rank: null as number | null,
+    };
+  });
+
+  // Rank by overall percent
+  const ranked = [...studentRows].filter(r => r.overallPercent != null)
+    .sort((a, b) => (b.overallPercent ?? 0) - (a.overallPercent ?? 0));
+  let rv = 1;
+  for (let i = 0; i < ranked.length; i++) {
+    if (i > 0 && ranked[i].overallPercent !== ranked[i - 1].overallPercent) rv = i + 1;
+    const sr = studentRows.find(r => r.studentId === ranked[i].studentId);
+    if (sr) sr.rank = rv;
+  }
+
+  res.json({ classId, className: cls.name, exams, students: studentRows });
+});
+
 // DELETE /exams/:examId
 router.delete("/exams/:examId", async (req, res): Promise<void> => {
   const params = DeleteExamParams.safeParse(req.params);
