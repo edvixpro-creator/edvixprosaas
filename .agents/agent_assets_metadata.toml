@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "L0QG1G70ELUxPYZ7H16Mu"
+uri = "file://schoolsphere-github.zip"
+type = "unspecified"
+title = "SchoolSphere — GitHub Upload"
