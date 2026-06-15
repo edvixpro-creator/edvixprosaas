@@ -639,7 +639,9 @@ function RegistrationForm({
                         {selectedFamilyId
                           ? (() => {
                               const g = guardians.find(x => x.id === selectedFamilyId);
-                              return g ? `${g.firstName} ${g.lastName}` : "Select a family…";
+                              if (!g) return "Select a family…";
+                              const num = g.familyNumber != null ? `#${String(g.familyNumber).padStart(4, "0")} — ` : "";
+                              return `${num}${g.firstName} ${g.lastName}`;
                             })()
                           : "Search a family by name or family number"}
                       </span>
