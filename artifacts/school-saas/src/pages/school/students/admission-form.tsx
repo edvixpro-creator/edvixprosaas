@@ -246,7 +246,7 @@ export default function AdmissionFormPage() {
       {/* Header */}
       <div className="flex items-center gap-3 flex-wrap">
         <button
-          onClick={() => setLocation("/school/students/admissions")}
+          onClick={() => setLocation("/students/admissions")}
           className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 transition-colors"
         >
           <ArrowLeft size={15} /> Back to Admission Register

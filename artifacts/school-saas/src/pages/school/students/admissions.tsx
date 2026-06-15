@@ -1046,7 +1046,7 @@ export default function AdmissionRegisterPage() {
         </button>
         <button
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-[#1e3a5f] to-[#2a5298] shadow-sm hover:from-[#162d4a] hover:to-[#1e3a8a] transition-all"
-          onClick={() => setLocation("/school/students/admission-form")}
+          onClick={() => setLocation("/students/admission-form")}
         >
           <Settings2 size={15} />
           Manage Admission Form
