@@ -25,13 +25,29 @@ import {
   RectangleVertical,
   Upload,
   Check,
+  Plus,
+  X,
 } from "lucide-react";
 import { formatDate } from "./student-status";
 
 /* ── Storage keys ─────────────────────────────────────────── */
-const LS_KEY       = "student_card_design_v3";
-const LS_BG_LS_KEY = "student_card_bg_landscape_v3";
-const LS_BG_PT_KEY = "student_card_bg_portrait_v3";
+const LS_KEY            = "student_card_design_v3";
+const LS_BG_LS_KEY      = "student_card_bg_landscape_v3";
+const LS_BG_PT_KEY      = "student_card_bg_portrait_v3";
+const LS_CUSTOM_CLR_KEY = "student_card_custom_colors_v3";
+
+/* ── Custom color persistence ─────────────────────────────── */
+interface ColorSwatch { from: string; to: string; }
+function loadCustomColors(): ColorSwatch[] {
+  try {
+    const raw = localStorage.getItem(LS_CUSTOM_CLR_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return [];
+}
+function saveCustomColors(c: ColorSwatch[]) {
+  try { localStorage.setItem(LS_CUSTOM_CLR_KEY, JSON.stringify(c)); } catch {}
+}
 
 /* ── Color presets ────────────────────────────────────────── */
 const COLOR_PRESETS = [
@@ -548,9 +564,13 @@ function BgUploadPanel({
 /* ── Main page ────────────────────────────────────────────── */
 export default function StudentCardsPage() {
   const { logoUrl: themeLogo } = useTheme();
-  const [design, setDesign]       = useState<CardDesign>(loadDesign);
+  const [design, setDesign]           = useState<CardDesign>(loadDesign);
   const [bgLandscape, setBgLandscape] = useState<string>(loadBgLandscape);
   const [bgPortrait,  setBgPortrait]  = useState<string>(loadBgPortrait);
+  const [customColors, setCustomColors] = useState<ColorSwatch[]>(loadCustomColors);
+  const [addingColor, setAddingColor]   = useState(false);
+  const [newFrom, setNewFrom] = useState("#2563eb");
+  const [newTo,   setNewTo]   = useState("#1e3a8a");
 
   const { data: students, isLoading } = useListStudents(
     {}, { query: { queryKey: getListStudentsQueryKey({}) } },
@@ -583,6 +603,21 @@ export default function StudentCardsPage() {
   function handleBgClearLandscape()              { setBgLandscape(""); saveBgLandscape(""); }
   function handleBgUploadPortrait(b64: string)   { setBgPortrait(b64);  saveBgPortrait(b64); }
   function handleBgClearPortrait()               { setBgPortrait("");   saveBgPortrait(""); }
+
+  function handleAddCustomColor() {
+    const next = [...customColors, { from: newFrom, to: newTo }];
+    setCustomColors(next);
+    saveCustomColors(next);
+    patch({ colorFrom: newFrom, colorTo: newTo });
+    setAddingColor(false);
+    setNewFrom("#2563eb");
+    setNewTo("#1e3a8a");
+  }
+  function handleRemoveCustomColor(idx: number) {
+    const next = customColors.filter((_, i) => i !== idx);
+    setCustomColors(next);
+    saveCustomColors(next);
+  }
 
   const activeBg      = design.orientation === "portrait" ? bgPortrait : bgLandscape;
   const sharedCardProps = { schoolName, logoUrl, academicYear, bgImage: activeBg };
@@ -652,32 +687,122 @@ export default function StudentCardsPage() {
               {/* Theme color */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3 shadow-sm">
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Theme Color</p>
-                <div className="grid grid-cols-6 gap-2">
-                  {COLOR_PRESETS.map((c) => {
-                    const selected = design.colorFrom === c.from;
-                    return (
-                      <button
-                        key={c.label}
-                        title={c.label}
-                        onClick={() => patch({ colorFrom: c.from, colorTo: c.to })}
-                        className="w-8 h-8 rounded-lg transition-all hover:scale-110 relative flex items-center justify-center"
-                        style={{
-                          background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
-                          outline: selected ? "2.5px solid #3b82f6" : "2px solid transparent",
-                          outlineOffset: 2,
-                        }}
-                      >
-                        {selected && (
-                          <Check size={13} className="text-white drop-shadow" strokeWidth={3} />
-                        )}
-                      </button>
-                    );
-                  })}
+
+                {/* Preset swatches */}
+                <div>
+                  <p className="text-[10px] text-slate-400 uppercase tracking-wide mb-1.5">Presets</p>
+                  <div className="flex flex-wrap gap-2">
+                    {COLOR_PRESETS.map((c) => {
+                      const selected = design.colorFrom === c.from && design.colorTo === c.to;
+                      return (
+                        <button
+                          key={c.label}
+                          title={c.label}
+                          onClick={() => patch({ colorFrom: c.from, colorTo: c.to })}
+                          className="w-8 h-8 rounded-lg transition-all hover:scale-110 relative flex items-center justify-center shrink-0"
+                          style={{
+                            background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
+                            outline: selected ? "2.5px solid #3b82f6" : "2px solid transparent",
+                            outlineOffset: 2,
+                          }}
+                        >
+                          {selected && <Check size={13} className="text-white drop-shadow" strokeWidth={3} />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+
+                {/* Custom swatches */}
+                {(customColors.length > 0 || addingColor) && (
+                  <div>
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wide mb-1.5">Custom</p>
+                    <div className="flex flex-wrap gap-2">
+                      {customColors.map((c, idx) => {
+                        const selected = design.colorFrom === c.from && design.colorTo === c.to;
+                        return (
+                          <div key={idx} className="relative group shrink-0">
+                            <button
+                              title="Custom color"
+                              onClick={() => patch({ colorFrom: c.from, colorTo: c.to })}
+                              className="w-8 h-8 rounded-lg transition-all hover:scale-110 relative flex items-center justify-center"
+                              style={{
+                                background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
+                                outline: selected ? "2.5px solid #3b82f6" : "2px solid transparent",
+                                outlineOffset: 2,
+                              }}
+                            >
+                              {selected && <Check size={13} className="text-white drop-shadow" strokeWidth={3} />}
+                            </button>
+                            <button
+                              onClick={() => handleRemoveCustomColor(idx)}
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-red-500 hover:bg-red-600 rounded-full text-white hidden group-hover:flex items-center justify-center transition-all shadow"
+                              title="Remove color"
+                            >
+                              <X size={9} strokeWidth={3} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Add color form */}
+                {addingColor ? (
+                  <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-wide">New Color</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">From</Label>
+                        <div className="flex items-center gap-1.5">
+                          <input type="color" value={newFrom} onChange={(e) => setNewFrom(e.target.value)}
+                            className="w-7 h-7 rounded-lg border border-slate-200 cursor-pointer p-0.5 shrink-0" />
+                          <Input value={newFrom} onChange={(e) => setNewFrom(e.target.value)}
+                            className="h-7 text-[11px] font-mono rounded-lg" />
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">To</Label>
+                        <div className="flex items-center gap-1.5">
+                          <input type="color" value={newTo} onChange={(e) => setNewTo(e.target.value)}
+                            className="w-7 h-7 rounded-lg border border-slate-200 cursor-pointer p-0.5 shrink-0" />
+                          <Input value={newTo} onChange={(e) => setNewTo(e.target.value)}
+                            className="h-7 text-[11px] font-mono rounded-lg" />
+                        </div>
+                      </div>
+                    </div>
+                    {/* Live mini-preview */}
+                    <div className="h-6 rounded-lg w-full" style={{ background: `linear-gradient(135deg, ${newFrom}, ${newTo})` }} />
+                    <div className="flex gap-2 pt-0.5">
+                      <button
+                        onClick={handleAddCustomColor}
+                        className="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-blue-500 hover:bg-blue-600 text-white transition-colors"
+                      >
+                        Add Color
+                      </button>
+                      <button
+                        onClick={() => setAddingColor(false)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setAddingColor(true)}
+                    className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl py-2 text-xs font-semibold text-slate-400 hover:border-blue-300 hover:text-blue-500 transition-colors"
+                  >
+                    <Plus size={13} /> Add Custom Color
+                  </button>
+                )}
+
+                {/* Active color fine-tune */}
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
                   {[
-                    { key: "colorFrom" as const, label: "From", val: design.colorFrom },
-                    { key: "colorTo"   as const, label: "To",   val: design.colorTo   },
+                    { key: "colorFrom" as const, label: "Active From", val: design.colorFrom },
+                    { key: "colorTo"   as const, label: "Active To",   val: design.colorTo   },
                   ].map(({ key, label, val }) => (
                     <div key={key}>
                       <Label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">{label}</Label>
