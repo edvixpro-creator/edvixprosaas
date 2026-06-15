@@ -725,18 +725,25 @@ router.get("/exams/analytics", async (req, res): Promise<void> => {
   const ctx = getCtx(req);
   const allExams = await db.select().from(examsTable).where(eq(examsTable.schoolId, ctx.schoolId!));
   const today = new Date().toISOString().slice(0, 10);
-  // Recent: exams with a past/today date OR no date (show by createdAt desc)
+  // Upcoming: future-dated exams OR open/scheduled exams with no date
+  const upcoming = allExams
+    .filter(e => (e.date && e.date >= today) || (!e.date && (e.status === "open" || e.status === "scheduled")))
+    .sort((a, b) => {
+      if (a.date && b.date) return a.date.localeCompare(b.date);
+      if (a.date) return -1;
+      if (b.date) return 1;
+      return 0;
+    })
+    .slice(0, 5);
+  const upcomingIds = new Set(upcoming.map(e => e.id));
+  // Recent: exams with a past/today date, excluding anything in upcoming
   const recent = allExams
-    .filter(e => !e.date || e.date <= today)
+    .filter(e => !upcomingIds.has(e.id) && (!e.date || e.date <= today))
     .sort((a, b) => {
       const da = a.date ?? a.createdAt?.toISOString().slice(0, 10) ?? "";
       const db2 = b.date ?? b.createdAt?.toISOString().slice(0, 10) ?? "";
       return db2.localeCompare(da);
     })
-    .slice(0, 5);
-  const upcoming = allExams
-    .filter(e => e.date && e.date >= today)
-    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
     .slice(0, 5);
   const [recentSerialized, upcomingSerialized] = await Promise.all([
     Promise.all(recent.map(e => serializeExam(ctx.schoolId!, e.id))),
