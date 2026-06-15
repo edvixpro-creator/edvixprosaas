@@ -986,9 +986,12 @@ function MarksEntryTab() {
 
   const exams = useMemo(() => (allExams ?? []).filter(e => {
     if (meFilterClass) {
-      const inSingle = e.classId === meFilterClass;
-      const inMulti = (e as any).multiClassIds?.includes(meFilterClass);
-      if (!inSingle && !inMulti) return false;
+      const hasClass = e.classId || ((e as any).multiClassIds?.length > 0);
+      if (hasClass) {
+        const inSingle = e.classId === meFilterClass;
+        const inMulti = (e as any).multiClassIds?.includes(meFilterClass);
+        if (!inSingle && !inMulti) return false;
+      }
     }
     if (meFilterSection && (e as any).sectionId && (e as any).sectionId !== meFilterSection) return false;
     if (meFilterSubject && e.subjectId && e.subjectId !== meFilterSubject) return false;
@@ -1335,7 +1338,14 @@ function ResultsTab() {
     [rtAllSubjects, rtFilterClass]);
 
   const exams = useMemo(() => (allExams ?? []).filter(e => {
-    if (rtFilterClass && e.classId && e.classId !== rtFilterClass) return false;
+    if (rtFilterClass) {
+      const hasClass = e.classId || ((e as any).multiClassIds?.length > 0);
+      if (hasClass) {
+        const inSingle = e.classId === rtFilterClass;
+        const inMulti = (e as any).multiClassIds?.includes(rtFilterClass);
+        if (!inSingle && !inMulti) return false;
+      }
+    }
     if (rtFilterSection && (e as any).sectionId && (e as any).sectionId !== rtFilterSection) return false;
     if (rtFilterSubject && e.subjectId && e.subjectId !== rtFilterSubject) return false;
     return true;
