@@ -594,8 +594,8 @@ export default function StaffAssessmentsPage() {
                                 <td style="padding:6px 8px;font-size:10px;color:#78716c;text-align:center;">${r.weightage}%</td>
                                 <td style="padding:6px 12px 6px 8px;">
                                   <div style="display:flex;align-items:center;gap:6px;">
-                                    <div style="flex:1;height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden;">
-                                      <div style="height:100%;width:${pct}%;background:${barColor};border-radius:3px;"></div>
+                                    <div style="flex:1;height:7px;background:#e5e7eb;border-radius:4px;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+                                      <div style="height:100%;width:${pct}%;background:${barColor};border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;"></div>
                                     </div>
                                     <span style="font-size:9px;font-weight:700;color:${barColor};min-width:28px;">${pct}%</span>
                                   </div>
@@ -608,7 +608,7 @@ export default function StaffAssessmentsPage() {
 
                     win.document.write(`<!DOCTYPE html><html><head><title>Certificate — ${staffName(a.staffId)}</title><style>
                       @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&display=swap');
-                      *{box-sizing:border-box;margin:0;padding:0}
+                      *{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}
                       html,body{width:210mm;background:#fff;font-family:'Inter',sans-serif}
                       body{display:flex;align-items:flex-start;justify-content:center;padding:0}
                       .page{width:210mm;min-height:297mm;padding:14mm 16mm 12mm;display:flex;flex-direction:column;position:relative;background:#fff}
