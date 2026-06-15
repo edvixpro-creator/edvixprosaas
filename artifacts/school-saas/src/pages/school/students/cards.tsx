@@ -241,7 +241,7 @@ function CardFront({
           {design.showAcademicYear && (
             <p className="text-white/80" style={{ fontSize: 7.5 * scale }}>AY: {academicYear || new Date().getFullYear()}</p>
           )}
-          <p className="text-white/50 ml-auto" style={{ fontSize: 7 * scale }}>SchoolSphere</p>
+          <p className="text-white/50 ml-auto" style={{ fontSize: 7 * scale }}>EdvixPro</p>
         </div>
       </div>
     );
@@ -308,7 +308,7 @@ function CardFront({
             Academic Year: {academicYear || new Date().getFullYear()}
           </p>
         )}
-        <p className="text-white/60 ml-auto" style={{ fontSize: 7.5 * scale }}>SchoolSphere</p>
+        <p className="text-white/60 ml-auto" style={{ fontSize: 7.5 * scale }}>EdvixPro</p>
       </div>
     </div>
   );

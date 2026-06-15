@@ -85,7 +85,7 @@ export default function PerformanceTestsPage() {
             <Activity size={16} className="text-[#1e3a5f]" />
             <p className="text-xs font-bold text-[#1e3a5f] uppercase tracking-widest">Performance Tests</p>
           </div>
-          <p className="text-[10px] text-muted-foreground mt-0.5">SchoolSphere ERP</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">EdvixPro ERP</p>
         </div>
 
         <nav className="p-2 space-y-3">

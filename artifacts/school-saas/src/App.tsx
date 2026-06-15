@@ -393,7 +393,7 @@ function HomeRedirect() {
               <div className="bg-indigo-500 rounded-lg p-1.5">
                 <GraduationCap className="w-5 h-5 text-white" />
               </div>
-              <span className="font-bold text-lg tracking-tight">SchoolSphere</span>
+              <span className="font-bold text-lg tracking-tight">EdvixPro</span>
             </div>
             <nav className="hidden md:flex items-center gap-6 text-sm text-slate-400">
               <span className="hover:text-white cursor-pointer transition-colors">Features</span>
@@ -427,7 +427,7 @@ function HomeRedirect() {
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-violet-400">smarter, not harder</span>
               </h1>
               <p className="text-slate-400 text-lg md:text-xl leading-relaxed max-w-2xl mx-auto mb-10">
-                SchoolSphere brings students, staff, fees, attendance, exams, and communication under one roof — so you can focus on education, not paperwork.
+                EdvixPro brings students, staff, fees, attendance, exams, and communication under one roof — so you can focus on education, not paperwork.
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <a href={`${basePath}/sign-up`} className="flex items-center gap-2 bg-indigo-500 hover:bg-indigo-400 transition-all px-7 py-3.5 rounded-xl font-semibold text-base shadow-xl shadow-indigo-500/30 group">
@@ -519,7 +519,7 @@ function HomeRedirect() {
           <section className="px-6 pb-20">
             <div className="max-w-3xl mx-auto bg-gradient-to-r from-indigo-600 to-violet-600 rounded-3xl p-12 text-center shadow-2xl shadow-indigo-900/50">
               <h2 className="text-3xl font-bold text-white mb-3">Ready to transform your school?</h2>
-              <p className="text-indigo-200 mb-8 text-base">Join hundreds of schools already saving hours every week with SchoolSphere.</p>
+              <p className="text-indigo-200 mb-8 text-base">Join hundreds of schools already saving hours every week with EdvixPro.</p>
               <a href={`${basePath}/sign-up`} className="inline-flex items-center gap-2 bg-white text-indigo-700 hover:bg-indigo-50 transition-colors font-semibold px-8 py-3.5 rounded-xl text-base shadow-lg group">
                 Create Free Account
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
@@ -531,9 +531,9 @@ function HomeRedirect() {
           <footer className="border-t border-white/10 px-8 py-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-500">
             <div className="flex items-center gap-2">
               <div className="bg-indigo-500 rounded p-1"><GraduationCap className="w-3 h-3 text-white" /></div>
-              <span className="font-medium text-slate-400">SchoolSphere</span>
+              <span className="font-medium text-slate-400">EdvixPro</span>
             </div>
-            <span>© {new Date().getFullYear()} SchoolSphere. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} EdvixPro. All rights reserved.</span>
             <div className="flex gap-4">
               <span className="hover:text-slate-300 cursor-pointer transition-colors">Privacy</span>
               <span className="hover:text-slate-300 cursor-pointer transition-colors">Terms</span>
