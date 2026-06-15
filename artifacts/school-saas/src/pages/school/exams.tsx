@@ -965,6 +965,7 @@ function MarksEntryTab() {
   const [localMarks, setLocalMarks] = useState<Record<string, LocalEntry>>({});
   const [aiLoading, setAiLoading] = useState(false);
   const [customTotalMarks, setCustomTotalMarks] = useState<string>("");
+  const [applyingToAll, setApplyingToAll] = useState(false);
   const [meFilterClass, setMeFilterClass] = useState("");
   const [meFilterSection, setMeFilterSection] = useState("");
   const [meFilterSubject, setMeFilterSubject] = useState("");
@@ -1034,6 +1035,37 @@ function MarksEntryTab() {
       setLocalMarks(init);
     }
   }, [roster]);
+
+  const handleApplyToAll = async () => {
+    const newMax = Number(customTotalMarks);
+    if (!customTotalMarks || isNaN(newMax) || newMax < 1) {
+      toast({ title: "Enter a valid T.Marks value first", variant: "destructive" });
+      return;
+    }
+    const targetExams = (allExams ?? []).filter(e => e.classId === selectedExam?.classId);
+    if (targetExams.length === 0) {
+      toast({ title: "No exams found for this class", variant: "destructive" });
+      return;
+    }
+    setApplyingToAll(true);
+    try {
+      await Promise.all(
+        targetExams.map(e =>
+          fetch(`/api/exams/${e.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ maxMarks: newMax }),
+          })
+        )
+      );
+      await qc.invalidateQueries({ queryKey: ["exams"] });
+      toast({ title: `Updated ${targetExams.length} exam(s) to ${newMax} marks` });
+    } catch {
+      toast({ title: "Failed to update some exams", variant: "destructive" });
+    } finally {
+      setApplyingToAll(false);
+    }
+  };
 
   const handleSave = () => {
     if (!loadedExamId || !selectedExam) return;
@@ -1271,6 +1303,15 @@ function MarksEntryTab() {
                 onChange={e => setCustomTotalMarks(e.target.value)}
                 className="h-8 w-20 text-sm"
               />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleApplyToAll}
+                disabled={applyingToAll || !customTotalMarks}
+                title="Apply this T.Marks to all exams in this class"
+              >
+                {applyingToAll ? "Updating…" : "Apply to All"}
+              </Button>
             </div>
             <Button variant="outline" size="sm" onClick={handleAiRemarks} disabled={aiLoading}>
               <Sparkles className="h-4 w-4 mr-1 text-purple-500" />
