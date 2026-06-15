@@ -1,4 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
+import { FaWhatsapp } from "react-icons/fa";
 import { motion, AnimatePresence } from "framer-motion";
 import { useListStaff, useListSchools } from "@workspace/api-client-react";
 import { useTheme } from "@/contexts/theme-context";
@@ -111,6 +114,7 @@ export default function StaffAssessmentsPage() {
   const [certForm,         setCertForm]         = useState<CertSettingsType>({ certTitle: "Certificate of Excellence", certBody: "This is to proudly certify that", signerName: "", signerDesignation: "Principal", backgroundImageBase64: null });
   const [savingCertSettings, setSavingCertSettings] = useState(false);
   const certBgInputRef = useRef<HTMLInputElement>(null);
+  const [pdfGenerating, setPdfGenerating] = useState<string | null>(null);
 
   // Staff list (existing hook)
   const { data: allStaff } = useListStaff();
@@ -168,6 +172,194 @@ export default function StaffAssessmentsPage() {
       toast({ title: "Save failed", description: String(err), variant: "destructive" });
     }
     setSavingCertSettings(false);
+  };
+
+  const handleWhatsAppCertificate = async (a: AssessmentType) => {
+    setPdfGenerating(a.id);
+    try {
+      const staffMember = (allStaff ?? []).find(s => s.id === a.staffId);
+      const phone = (staffMember as any)?.whatsappNumber || (staffMember as any)?.mobileNumber;
+
+      // Fetch scores (same logic as print)
+      let scoreRows: { name: string; score: number; maxScore: number; weightage: number }[] = [];
+      try {
+        const [detail, clist] = await Promise.all([
+          fetch(`/api/staff-assessment/assessments/${a.id}`, { credentials: "include" }).then(r => r.json()),
+          fetch(`/api/staff-assessment/cycles/${a.cycleId}/criteria`, { credentials: "include" }).then(r => r.json()),
+        ]);
+        if (Array.isArray(clist) && detail?.scores) {
+          scoreRows = clist.map((c: CriterionType) => {
+            const sc = detail.scores.find((x: { criterionId: string; score: number }) => x.criterionId === c.id);
+            return { name: c.name, score: sc?.score ?? 0, maxScore: c.maxScore, weightage: c.weightage };
+          });
+        }
+      } catch { /* proceed without scores */ }
+
+      // Build same HTML as print ─────────────────────────────────────────────
+      const logoHtml = campusLogoUrl
+        ? `<img src="${campusLogoUrl}" alt="${school.name}" style="max-height:80px;max-width:180px;object-fit:contain;display:block;margin:0 auto 6px;" crossorigin="anonymous" />`
+        : `<div style="font-size:36px;line-height:1;margin-bottom:6px;">🏆</div>`;
+
+      const scoreCardHtml = scoreRows.length > 0 ? `
+        <div style="margin-top:20px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;overflow:hidden;">
+          <div style="background:linear-gradient(90deg,#f59e0b,#d97706);padding:7px 16px;text-align:left;">
+            <span style="font-family:'Inter',sans-serif;font-size:10px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:2px;">Score Card</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-family:'Inter',sans-serif;">
+            <thead><tr style="border-bottom:1px solid #fde68a;">
+              <th style="padding:6px 12px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:left;">Criteria</th>
+              <th style="padding:6px 8px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:center;white-space:nowrap;">Score</th>
+              <th style="padding:6px 8px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:center;">Wt.</th>
+              <th style="padding:6px 12px 6px 8px;font-size:9px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px;text-align:left;">Performance</th>
+            </tr></thead>
+            <tbody>${scoreRows.map((r, i) => {
+              const pct = Math.round((r.score / r.maxScore) * 100);
+              const barColor = pct >= 90 ? '#10b981' : pct >= 75 ? '#3b82f6' : pct >= 60 ? '#f59e0b' : '#ef4444';
+              return `<tr style="border-bottom:1px solid #fef3c7;background:${i % 2 === 0 ? '#fff' : '#fffbeb'};">
+                <td style="padding:6px 12px;font-size:10px;color:#1c1917;font-weight:500;">${r.name}</td>
+                <td style="padding:6px 8px;font-size:10px;color:#1c1917;text-align:center;font-weight:700;">${r.score}<span style="font-size:8px;color:#78716c;font-weight:400;">/${r.maxScore}</span></td>
+                <td style="padding:6px 8px;font-size:10px;color:#78716c;text-align:center;">${r.weightage}%</td>
+                <td style="padding:6px 12px 6px 8px;"><div style="display:flex;align-items:center;gap:6px;">
+                  <div style="flex:1;height:7px;background:#e5e7eb;border-radius:4px;overflow:hidden;">
+                    <div style="height:100%;width:${pct}%;background:${barColor};border-radius:4px;"></div>
+                  </div>
+                  <span style="font-size:9px;font-weight:700;color:${barColor};min-width:28px;">${pct}%</span>
+                </div></td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table>
+        </div>` : '';
+
+      const hasBg = !!certSettings.backgroundImageBase64;
+      const bgStyle = hasBg
+        ? `background-image:url('${certSettings.backgroundImageBase64}');background-size:cover;background-position:center;background-repeat:no-repeat;`
+        : "background:#fff;";
+      const borderHtml = hasBg ? "" : `<div class="border-outer"></div><div class="border-inner"></div>`;
+      const signerHtml = (certSettings.signerName || certSettings.signerDesignation)
+        ? `<div style="display:flex;justify-content:space-between;align-items:flex-end;padding:0 6mm;">
+            <div style="text-align:center;">
+              <div style="width:50mm;border-top:1.5px solid ${hasBg ? '#555' : '#fcd34d'};margin-bottom:4px;"></div>
+              <div style="font-size:9pt;font-weight:700;color:${hasBg ? '#222' : '#1c1917'};">${certSettings.signerName || school.name}</div>
+              <div style="font-size:8pt;color:${hasBg ? '#444' : '#92400e'};">${certSettings.signerDesignation || "Principal"}</div>
+            </div>
+            <div style="text-align:right;font-size:8pt;color:${hasBg ? '#555' : '#a8a29e'};">${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}</div>
+          </div>`
+        : `<div style="text-align:center;font-size:8pt;color:${hasBg ? '#555' : '#a8a29e'};">Issued by <strong>${school.name}</strong> &nbsp;·&nbsp; ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}</div>`;
+
+      const textColor = hasBg ? "#1a1a1a" : "#1c1917";
+      const subColor  = hasBg ? "#333" : "#78716c";
+      const accentCol = hasBg ? "#1a1a1a" : "#d97706";
+      const boxBg     = hasBg ? "rgba(255,255,255,0.85)" : "#fffbeb";
+      const boxBorder = hasBg ? "rgba(0,0,0,0.15)" : "#fcd34d";
+      const badgeBg   = hasBg ? "rgba(0,0,0,0.75)" : "linear-gradient(90deg,#f59e0b,#d97706)";
+      const dividerCol   = hasBg ? "rgba(0,0,0,0.2)" : "#fde68a";
+      const footerBorder = hasBg ? "rgba(0,0,0,0.15)" : "#fde68a";
+
+      const fullHtml = `<!DOCTYPE html><html><head><title>Certificate</title>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&display=swap">
+        <style>
+          *{box-sizing:border-box;margin:0;padding:0}
+          html,body{width:794px;background:#fff;font-family:'Inter',sans-serif;}
+          body{display:flex;align-items:flex-start;justify-content:center;padding:0}
+          .page{width:794px;min-height:1123px;padding:53px 60px 45px;display:flex;flex-direction:column;position:relative;${bgStyle}}
+          .border-outer{position:absolute;inset:30px;border:2px solid #fcd34d;pointer-events:none}
+          .border-inner{position:absolute;inset:41px;border:1px dashed #fde68a;pointer-events:none}
+          .header{text-align:center;margin-bottom:38px}
+          .school-name{font-family:'Playfair Display',serif;font-size:19px;font-weight:900;color:${hasBg ? '#111' : '#92400e'};text-transform:uppercase;letter-spacing:2.5px;margin-top:11px}
+          .divider{border:none;border-top:1.5px solid ${dividerCol};width:55%;margin:19px auto}
+          .badge{display:inline-block;background:${badgeBg};color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:3px;padding:4px 18px;border-radius:20px;margin-bottom:19px}
+          .certify{font-size:13px;color:${subColor}}
+          .staff-name{font-family:'Playfair Display',serif;font-size:35px;font-weight:900;color:${textColor};margin:15px 0 4px;line-height:1.1}
+          .for-text{font-size:12px;color:${subColor};margin-bottom:8px}
+          .cycle{font-size:17px;font-weight:700;color:${textColor};margin-bottom:19px}
+          .grade-row{display:flex;align-items:center;justify-content:center;gap:23px;margin:0 auto 15px}
+          .grade-box{background:${boxBg};border:2px solid ${boxBorder};border-radius:10px;padding:8px 20px;text-align:center}
+          .grade-val{font-family:'Playfair Display',serif;font-size:48px;font-weight:900;color:${accentCol};line-height:1}
+          .grade-lbl{font-size:9px;color:${hasBg ? '#444' : '#92400e'};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+          .score-box{background:${boxBg};border:2px solid ${boxBorder};border-radius:10px;padding:8px 20px;text-align:center}
+          .score-val{font-size:37px;font-weight:900;color:${hasBg ? '#222' : '#92400e'};line-height:1}
+          .score-lbl{font-size:9px;color:${hasBg ? '#444' : '#92400e'};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+          .spacer{flex:1}
+          .footer{padding-top:15px;border-top:1px solid ${footerBorder};margin-top:23px}
+        </style>
+      </head><body>
+        <div class="page">
+          ${borderHtml}
+          <div class="header">${logoHtml}<div class="school-name">${school.name}</div></div>
+          <div style="text-align:center;">
+            <div class="badge">${certSettings.certTitle}</div>
+            <hr class="divider"/>
+            <p class="certify">${certSettings.certBody}</p>
+            <div class="staff-name">${staffName(a.staffId)}</div>
+            <p class="for-text">has demonstrated outstanding performance in</p>
+            <div class="cycle">${cycleName(a.cycleId)}</div>
+            <div class="grade-row">
+              <div class="grade-box"><div class="grade-val">${a.overallGrade}</div><div class="grade-lbl">Grade</div></div>
+              <div class="score-box"><div class="score-val">${a.overallPercent?.toFixed(1)}%</div><div class="score-lbl">Overall Score</div></div>
+            </div>
+            <hr class="divider"/>
+          </div>
+          ${scoreCardHtml}
+          <div class="footer" style="margin-top:68px;">${signerHtml}</div>
+          <div class="spacer"></div>
+        </div>
+      </body></html>`;
+
+      // Render in hidden iframe ────────────────────────────────────────────────
+      const iframe = document.createElement("iframe");
+      iframe.style.cssText = "position:fixed;top:0;left:-9999px;width:794px;height:1200px;border:none;z-index:-1;opacity:0;";
+      await new Promise<void>((resolve) => {
+        iframe.onload = () => resolve();
+        document.body.appendChild(iframe);
+        iframe.srcdoc = fullHtml;
+      });
+
+      // Wait for Google Fonts inside the iframe
+      try { await (iframe.contentDocument as any).fonts?.ready; } catch { /* ignore */ }
+      await new Promise(r => setTimeout(r, 1500));
+
+      const pageEl = iframe.contentDocument!.querySelector(".page") as HTMLElement;
+      const canvas = await html2canvas(pageEl, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: "#ffffff",
+        width: 794,
+        height: pageEl.scrollHeight,
+        windowWidth: 794,
+        windowHeight: pageEl.scrollHeight,
+      });
+
+      // A4 PDF — fit canvas to page ──────────────────────────────────────────
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pdfW = pdf.internal.pageSize.getWidth();
+      const pdfH = pdf.internal.pageSize.getHeight();
+      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      const canvasAspect = canvas.height / canvas.width;
+      const imgH = pdfW * canvasAspect;
+      if (imgH <= pdfH) {
+        pdf.addImage(imgData, "JPEG", 0, 0, pdfW, imgH);
+      } else {
+        pdf.addImage(imgData, "JPEG", 0, 0, pdfW, pdfH);
+      }
+      const fileName = `Certificate_${staffName(a.staffId).replace(/\s+/g, "_")}.pdf`;
+      pdf.save(fileName);
+
+      document.body.removeChild(iframe);
+
+      // Open WhatsApp ──────────────────────────────────────────────────────────
+      const cleanPhone = phone?.replace(/[^0-9+]/g, "") ?? "";
+      const msg = encodeURIComponent(
+        `Dear ${staffName(a.staffId)}, your Performance Certificate for "${cycleName(a.cycleId)}" has been downloaded. Congratulations on your outstanding performance! 🏆`
+      );
+      window.open(cleanPhone ? `https://wa.me/${cleanPhone}?text=${msg}` : `https://wa.me/?text=${msg}`, "_blank");
+
+    } catch (err) {
+      toast({ title: "Could not generate PDF", description: String(err), variant: "destructive" });
+    } finally {
+      setPdfGenerating(null);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -597,7 +789,8 @@ export default function StaffAssessmentsPage() {
                     <span className={`text-sm font-black px-3 py-1 rounded-full ${GRADE_COLORS[a.overallGrade ?? ""] ?? ""}`}>{a.overallGrade}</span>
                     <span className="text-xs text-slate-500">{a.overallPercent?.toFixed(1)}%</span>
                   </div>
-                  <Button size="sm" className="w-full mt-2 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white gap-1.5" onClick={async () => {
+                  <div className="flex gap-1.5 mt-2">
+                  <Button size="sm" className="flex-1 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white gap-1" onClick={async () => {
                     const win = window.open("", "_blank");
                     if (!win) return;
 
@@ -741,7 +934,19 @@ export default function StaffAssessmentsPage() {
                     </body></html>`);
                     win.document.close();
                     setTimeout(() => win.print(), 800);
-                  }}><FileText size={12} /> Print Certificate</Button>
+                  }}><FileText size={11} /> Print</Button>
+                  <Button
+                    size="sm"
+                    className="flex-1 h-8 text-xs bg-green-500 hover:bg-green-600 text-white gap-1"
+                    disabled={pdfGenerating === a.id}
+                    onClick={() => handleWhatsAppCertificate(a)}
+                  >
+                    {pdfGenerating === a.id
+                      ? <><span className="animate-spin inline-block">⏳</span> Generating…</>
+                      : <><FaWhatsapp size={13} /> WhatsApp</>
+                    }
+                  </Button>
+                  </div>
                 </div>
               </motion.div>
             ))}
