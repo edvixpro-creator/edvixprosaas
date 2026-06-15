@@ -1370,6 +1370,7 @@ function ResultsTab() {
   const [rtFilterSection, setRtFilterSection] = useState("");
   const [rtFilterSubject, setRtFilterSubject] = useState("");
   const [showFullClass, setShowFullClass] = useState(false);
+  const [fullClassExamId, setFullClassExamId] = useState(""); // optional exam filter for full class view
 
   const { data: allExams } = useListExams({}, { query: { queryKey: getListExamsQueryKey() } });
   const { data: rtClasses } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
@@ -1411,20 +1412,28 @@ function ResultsTab() {
   });
   const { data: me } = useGetMe({ query: { queryKey: getGetMeQueryKey() } });
 
+  type ColDef = { key: string; examId: string; subjectId: string | null; examName: string; subjectName: string | null; maxMarks: number };
+  type ColResult = { marks: number | null; percentage: number | null; grade: string | null; isAbsent: boolean; hasEntry: boolean };
+  type ClassOverviewData = {
+    classId: string; className: string; filterExamId: string | null;
+    columns: ColDef[];
+    students: {
+      studentId: string; studentName: string; fatherName: string | null;
+      admissionNo: string | null; rollNo: number | null;
+      totalMarks: number | null; totalMaxMarks: number;
+      overallPercent: number | null; overallGrade: string | null; rank: number | null;
+      columns: Record<string, ColResult>;
+    }[];
+    teacherPerf: Record<string, { avgPct: number | null }>;
+  };
   const { data: classOverview, isLoading: classOverviewLoading } = useQuery({
-    queryKey: ["class-overview", rtFilterClass],
+    queryKey: ["class-overview", rtFilterClass, fullClassExamId],
     queryFn: async () => {
-      const r = await fetch(`/api/exams/class-overview?classId=${rtFilterClass}`);
+      const params = new URLSearchParams({ classId: rtFilterClass });
+      if (fullClassExamId) params.set("examId", fullClassExamId);
+      const r = await fetch(`/api/exams/class-overview?${params}`);
       if (!r.ok) throw new Error("Failed");
-      return r.json() as Promise<{
-        classId: string; className: string;
-        exams: { id: string; name: string; maxMarks: number; subjectName: string | null; date: string | null }[];
-        students: {
-          studentId: string; studentName: string; admissionNo: string | null;
-          overallPercent: number | null; overallGrade: string | null; rank: number | null;
-          exams: Record<string, { marks: number | null; percentage: number | null; grade: string | null; isAbsent: boolean }>;
-        }[];
-      }>;
+      return r.json() as Promise<ClassOverviewData>;
     },
     enabled: showFullClass && !!rtFilterClass,
   });
@@ -1531,6 +1540,7 @@ function ResultsTab() {
           setRtFilterSection("");
           setRtFilterSubject("");
           setExamId("");
+          setFullClassExamId("");
         }}>
           <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All classes" /></SelectTrigger>
           <SelectContent>
@@ -1568,6 +1578,19 @@ function ResultsTab() {
             </Select>
           </div>
         )}
+        {showFullClass && rtFilterClass && (
+          <div className="flex-1 min-w-48">
+            <Select value={fullClassExamId || "_all_"} onValueChange={v => setFullClassExamId(v === "_all_" ? "" : v)}>
+              <SelectTrigger><SelectValue placeholder="All exams (combined)" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all_">All exams (combined)</SelectItem>
+                {(allExams ?? []).filter(e => e.classId === rtFilterClass).map(e => (
+                  <SelectItem key={e.id} value={e.id}>{e.name}{e.subjectName ? ` / ${e.subjectName}` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         {rtFilterClass && (
           <Button
             variant={showFullClass ? "default" : "outline"}
@@ -1588,35 +1611,52 @@ function ResultsTab() {
             const schoolName = (me as any)?.activeSchoolName ?? "";
             const schoolAddr = (me as any)?.activeSchoolAddress ?? "";
             const co = classOverview;
-            const examCols = co.exams.map(e => `<th>${e.name}${e.subjectName ? `<br/><small>${e.subjectName}</small>` : ""}<br/><small>/${e.maxMarks}</small></th>`).join("");
+            const totalMaxMarks = co.columns.reduce((sum, c) => sum + c.maxMarks, 0);
+            const colHeaders = co.columns.map(c =>
+              `<th>${c.subjectName ?? c.examName}<br/><small>${c.maxMarks}</small></th>`
+            ).join("");
+            const perfCells = co.columns.map(c => {
+              const p = co.teacherPerf[c.key];
+              return `<td>${p?.avgPct != null ? p.avgPct + "%" : "—"}</td>`;
+            }).join("");
             const rows = co.students.map((s, i) => {
-              const cells = co.exams.map(e => {
-                const er = s.exams[e.id];
-                if (!er) return "<td>—</td>";
-                if (er.isAbsent) return `<td style="color:#888">Abs</td>`;
-                return `<td>${er.marks ?? "—"}<br/><small style="color:#555">${er.grade ?? ""}</small></td>`;
+              const cells = co.columns.map(c => {
+                const cr = s.columns[c.key];
+                if (!cr || !cr.hasEntry) return "<td>—</td>";
+                if (cr.isAbsent) return `<td style="color:#888">A</td>`;
+                return `<td>${cr.marks ?? "—"}</td>`;
               }).join("");
-              return `<tr><td>${i+1}</td><td>${s.admissionNo ?? "—"}</td><td>${s.studentName}</td>${cells}<td>${s.overallPercent != null ? s.overallPercent + "%" : "—"}</td><td>${s.overallGrade ?? "—"}</td><td>${s.rank ?? "—"}</td></tr>`;
+              const pctStr = s.overallPercent != null ? s.overallPercent + "%" : "—";
+              return `<tr><td>${s.rollNo ?? (i+1)}</td><td>${s.studentName}</td><td>${s.fatherName ?? "—"}</td>${cells}<td><b>${s.totalMarks ?? "—"}</b></td><td>${pctStr}</td><td>${s.overallGrade ?? "—"}</td><td>${s.rank ?? "—"}</td></tr>`;
             }).join("");
             const w = window.open("", "_blank");
             if (!w) return;
-            w.document.write(`<html><head><title>Class Results — ${co.className}</title><style>
-              body{font-family:Arial;padding:20px;font-size:11px}
-              .sh{text-align:center;border-bottom:2px solid #222;padding-bottom:10px;margin-bottom:14px}
-              .sh h1{margin:0 0 2px;font-size:20px;font-weight:800}
-              .sh p{margin:0;color:#555;font-size:10px}
-              h2{font-size:13px;margin:0 0 4px}
-              table{width:100%;border-collapse:collapse;margin-top:8px}
-              th,td{border:1px solid #ccc;padding:4px 6px;text-align:center}
-              th{background:#f4f4f4;font-weight:700}
+            w.document.write(`<html><head><title>Mark Sheet — ${co.className}</title><style>
+              body{font-family:Arial;padding:20px;font-size:10px}
+              .sh{text-align:center;border-bottom:2px solid #222;padding-bottom:8px;margin-bottom:12px}
+              .sh h1{margin:0 0 2px;font-size:18px;font-weight:800}
+              .sh p{margin:0;color:#555;font-size:9px}
+              h2{font-size:12px;margin:0 0 4px}
+              table{width:100%;border-collapse:collapse;margin-top:6px}
+              th,td{border:1px solid #999;padding:3px 5px;text-align:center}
+              th{background:#f0f0f0;font-weight:700}
+              td:nth-child(2){text-align:left}th:nth-child(2){text-align:left}
               td:nth-child(3){text-align:left}th:nth-child(3){text-align:left}
-              small{font-size:9px}
+              small{font-size:8px}
+              .perf{background:#e8f4e8;font-weight:600}
             </style></head><body>
-              <div class="sh"><h1>${schoolName || "School Name"}</h1>${schoolAddr ? `<p>${schoolAddr}</p>` : ""}</div>
-              <h2>Full Class Results — ${co.className}</h2>
-              <p style="color:#555;font-size:10px;margin:2px 0">${co.students.length} students · ${co.exams.length} exams</p>
-              <table><thead><tr><th>#</th><th>Adm #</th><th>Student</th>${examCols}<th>Avg %</th><th>Grade</th><th>Rank</th></tr></thead>
-              <tbody>${rows}</tbody></table>
+              <div class="sh"><h1>${schoolName || "School"}</h1>${schoolAddr ? `<p>${schoolAddr}</p>` : ""}</div>
+              <h2>Mark Sheet — ${co.className}${co.filterExamId ? ` · ${co.columns[0]?.examName ?? ""}` : ""}</h2>
+              <p style="color:#555;font-size:9px;margin:2px 0">${co.students.length} students · Total Marks: ${totalMaxMarks}</p>
+              <table>
+                <thead>
+                  <tr><th>Roll</th><th>Student Name</th><th>Father Name</th>${colHeaders}<th>Total<br/><small>${totalMaxMarks}</small></th><th>%age</th><th>Grade</th><th>Position</th></tr>
+                </thead>
+                <tbody>
+                  ${rows}
+                  <tr class="perf"><td colspan="3">Teachers Performance (Grand Total)</td>${perfCells}<td>—</td><td>${co.students.length > 0 && co.students.some(s => s.overallPercent != null) ? Math.round(co.students.filter(s => s.overallPercent != null).reduce((a, s) => a + (s.overallPercent ?? 0), 0) / co.students.filter(s => s.overallPercent != null).length * 10) / 10 + "%" : "—"}</td><td>—</td><td>—</td></tr>
+                </tbody>
+              </table>
             </body></html>`);
             w.document.close();
             w.print();
@@ -1662,58 +1702,75 @@ function ResultsTab() {
               <div className="px-4 py-3 border-b flex items-center justify-between">
                 <div>
                   <p className="font-semibold text-sm">{classOverview.className}</p>
-                  <p className="text-xs text-muted-foreground">{classOverview.students.length} students · {classOverview.exams.length} exams</p>
+                  <p className="text-xs text-muted-foreground">
+                    {classOverview.students.length} students · {classOverview.columns.length} subject{classOverview.columns.length !== 1 ? "s" : ""}
+                    {classOverview.columns.length > 0 && ` · Total: ${classOverview.columns.reduce((s, c) => s + c.maxMarks, 0)} marks`}
+                  </p>
                 </div>
               </div>
-              {classOverview.exams.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground text-sm">No exams found for this class.</div>
+              {classOverview.columns.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground text-sm">No marks entered yet for this class.</div>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-8 text-center">#</TableHead>
-                      <TableHead className="w-24">Adm #</TableHead>
+                      <TableHead className="w-10 text-center">Roll</TableHead>
                       <TableHead className="min-w-40">Student</TableHead>
-                      {classOverview.exams.map(e => (
-                        <TableHead key={e.id} className="text-center min-w-28">
-                          <div className="text-xs font-semibold leading-tight">{e.name}</div>
-                          {e.subjectName && <div className="text-xs text-muted-foreground font-normal">{e.subjectName}</div>}
-                          <div className="text-xs text-muted-foreground font-normal">/{e.maxMarks}</div>
+                      {classOverview.columns.map(col => (
+                        <TableHead key={col.key} className="text-center min-w-20">
+                          <div className="text-xs font-semibold leading-tight">{col.subjectName ?? col.examName}</div>
+                          {col.subjectName && <div className="text-xs text-muted-foreground font-normal leading-tight">{col.examName}</div>}
+                          <div className="text-xs text-muted-foreground font-normal">/{col.maxMarks}</div>
                         </TableHead>
                       ))}
-                      <TableHead className="text-center w-16">Avg %</TableHead>
-                      <TableHead className="text-center w-16">Grade</TableHead>
+                      <TableHead className="text-center w-16 font-bold">Total<div className="text-xs font-normal text-muted-foreground">/{classOverview.columns.reduce((s, c) => s + c.maxMarks, 0)}</div></TableHead>
+                      <TableHead className="text-center w-14">%age</TableHead>
+                      <TableHead className="text-center w-14">Grade</TableHead>
                       <TableHead className="text-center w-14">Rank</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {classOverview.students.map((s, idx) => (
                       <TableRow key={s.studentId}>
-                        <TableCell className="text-center text-muted-foreground text-sm">{idx + 1}</TableCell>
-                        <TableCell className="text-muted-foreground text-sm">{s.admissionNo ?? "—"}</TableCell>
-                        <TableCell className="font-medium">{s.studentName}</TableCell>
-                        {classOverview.exams.map(e => {
-                          const er = s.exams[e.id];
-                          if (!er) return <TableCell key={e.id} className="text-center text-muted-foreground">—</TableCell>;
-                          if (er.isAbsent) return (
-                            <TableCell key={e.id} className="text-center">
-                              <Badge variant="outline" className="bg-yellow-50 text-yellow-700 text-xs">Abs</Badge>
+                        <TableCell className="text-center text-muted-foreground text-sm">{s.rollNo ?? (idx + 1)}</TableCell>
+                        <TableCell className="font-medium text-sm">{s.studentName}</TableCell>
+                        {classOverview.columns.map(col => {
+                          const cr = s.columns[col.key];
+                          if (!cr || !cr.hasEntry) return <TableCell key={col.key} className="text-center text-muted-foreground text-xs">—</TableCell>;
+                          if (cr.isAbsent) return (
+                            <TableCell key={col.key} className="text-center">
+                              <Badge variant="outline" className="bg-yellow-50 text-yellow-700 text-xs">A</Badge>
                             </TableCell>
                           );
                           return (
-                            <TableCell key={e.id} className="text-center">
-                              <div className="font-medium text-sm">{er.marks ?? "—"}</div>
-                              {er.grade && <div className="text-xs text-muted-foreground">{er.grade}</div>}
+                            <TableCell key={col.key} className="text-center">
+                              <div className="font-medium text-sm">{cr.marks ?? "—"}</div>
+                              {cr.grade && <div className="text-xs text-muted-foreground">{cr.grade}</div>}
                             </TableCell>
                           );
                         })}
-                        <TableCell className="text-center font-medium text-sm">
-                          {s.overallPercent != null ? `${s.overallPercent}%` : "—"}
-                        </TableCell>
+                        <TableCell className="text-center font-bold text-sm">{s.totalMarks ?? "—"}</TableCell>
+                        <TableCell className="text-center text-sm">{s.overallPercent != null ? `${s.overallPercent}%` : "—"}</TableCell>
                         <TableCell className="text-center font-semibold text-sm">{s.overallGrade ?? "—"}</TableCell>
                         <TableCell className="text-center font-medium text-sm">{s.rank ?? "—"}</TableCell>
                       </TableRow>
                     ))}
+                    {/* Teacher Performance row */}
+                    <TableRow className="bg-muted/40 font-semibold">
+                      <TableCell className="text-xs text-muted-foreground" colSpan={2}>Teachers Performance (Avg %)</TableCell>
+                      {classOverview.columns.map(col => {
+                        const tp = classOverview.teacherPerf[col.key];
+                        return (
+                          <TableCell key={col.key} className="text-center text-xs font-semibold">
+                            {tp?.avgPct != null ? `${tp.avgPct}%` : "—"}
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell className="text-center text-xs">—</TableCell>
+                      <TableCell className="text-center text-xs">—</TableCell>
+                      <TableCell className="text-center text-xs">—</TableCell>
+                      <TableCell className="text-center text-xs">—</TableCell>
+                    </TableRow>
                   </TableBody>
                 </Table>
               )}
