@@ -401,6 +401,16 @@ export default function FamilyListPage() {
     return map;
   }, [students, studentFeeMap]);
 
+  /* actual student count per guardian phone (from live students list) */
+  const guardianStudentCountMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of students) {
+      if (!s.guardianPhone) continue;
+      map[s.guardianPhone] = (map[s.guardianPhone] ?? 0) + 1;
+    }
+    return map;
+  }, [students]);
+
   const filtered = (guardians ?? []).filter((g) => {
     const term = search.trim().toLowerCase();
     if (!term) return true;
@@ -600,7 +610,7 @@ export default function FamilyListPage() {
                     <TableCell className="text-sm">{guardian.phone ?? "—"}</TableCell>
                     <TableCell className="text-sm">
                       <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">
-                        {guardian.childrenCount}
+                        {guardian.phone ? (guardianStudentCountMap[guardian.phone] ?? 0) : 0}
                       </span>
                     </TableCell>
                     <TableCell className="text-sm font-semibold text-slate-700">
