@@ -859,7 +859,9 @@ function ResultsTab() {
     rtFilterClass ? (rtAllSections ?? []).filter((s: any) => s.classId === rtFilterClass) : (rtAllSections ?? []),
     [rtAllSections, rtFilterClass]);
   const rtSubjects = useMemo(() =>
-    rtFilterClass ? (rtAllSubjects ?? []).filter((s: any) => s.classId === rtFilterClass) : (rtAllSubjects ?? []),
+    rtFilterClass
+      ? (rtAllSubjects ?? []).filter((s: any) => !s.classId || s.classId === rtFilterClass)
+      : (rtAllSubjects ?? []),
     [rtAllSubjects, rtFilterClass]);
 
   const exams = useMemo(() => (allExams ?? []).filter(e => {
@@ -868,6 +870,13 @@ function ResultsTab() {
     if (rtFilterSubject && e.subjectId && e.subjectId !== rtFilterSubject) return false;
     return true;
   }), [allExams, rtFilterClass, rtFilterSection, rtFilterSubject]);
+
+  // Auto-select first exam when list loads and nothing is selected
+  useEffect(() => {
+    if (!examId && exams.length > 0) {
+      setExamId(exams[0].id);
+    }
+  }, [exams, examId]);
 
   const { data: results, isLoading } = useGetExamClassResults(examId, {
     query: { enabled: !!examId, queryKey: getGetExamClassResultsQueryKey(examId) },
