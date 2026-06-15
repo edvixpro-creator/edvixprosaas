@@ -141,92 +141,38 @@ const ADM_TEMPLATE_HEADERS = [
   "First Name *",
   "Last Name *",
   "Gender",
-  "Date of Birth (YYYY-MM-DD)",
+  "Date of Birth",
   "Admission No",
   "Class Name *",
   "Section",
   "Roll No",
-  "Email",
   "Father Name",
   "Father CNIC",
   "Father Mobile",
-  "Father WhatsApp",
-  "Father Email",
-  "Father Occupation",
-  "Mother Name",
-  "Mother Mobile",
-  "Guardian Name",
-  "Guardian Relation",
-  "Guardian CNIC",
-  "Guardian Mobile",
-  "Home Address",
-  "City",
-  "Postal Code",
-  "Blood Group",
-  "Religion",
-  "Nationality",
-  "Medical Condition",
-  "Allergies",
   "Status",
 ];
 
+function autoColWidths(rows: (string | number)[][]): { wch: number }[] {
+  const cols = rows[0]?.length ?? 0;
+  return Array.from({ length: cols }, (_, ci) => ({
+    wch: Math.min(40, Math.max(...rows.map((r) => String(r[ci] ?? "").length)) + 2),
+  }));
+}
+
 function downloadAdmissionTemplate() {
+  const headers = ADM_TEMPLATE_HEADERS;
   const sampleRow = [
     "Ahmed", "Khan", "Male", "2010-05-15",
     "", "Class 1", "A", "01",
-    "", "Muhammad Khan", "35202-1234567-1", "03001234567",
-    "03001234567", "father@email.com", "Engineer",
-    "Fatima Khan", "03009876543",
-    "", "", "", "",
-    "House #5, Street 3, Model Town", "Lahore", "54000",
-    "B+", "Islam", "Pakistani",
-    "", "", "active",
+    "Muhammad Khan", "35202-1234567-1", "03001234567", "active",
   ];
 
-  const instructionRows = [
-    ["Column", "Required", "Notes"],
-    ["First Name *", "Yes", "Student's first name"],
-    ["Last Name *", "Yes", "Student's last name"],
-    ["Gender", "No", "Male / Female / Other"],
-    ["Date of Birth (YYYY-MM-DD)", "No", "Format: 2010-05-15"],
-    ["Admission No", "No", "Leave blank to auto-generate"],
-    ["Class Name *", "Yes", "Must match exactly with class name in system"],
-    ["Section", "No", "e.g. A, B, Red"],
-    ["Roll No", "No", "Class roll number"],
-    ["Email", "No", "Student email address"],
-    ["Father Name", "No", "Full name of father"],
-    ["Father CNIC", "No", "Format: 35202-1234567-1 (links to family)"],
-    ["Father Mobile", "No", "Format: 03xx-xxxxxxx"],
-    ["Father WhatsApp", "No", "WhatsApp number"],
-    ["Father Email", "No", "Father's email address"],
-    ["Father Occupation", "No", "e.g. Engineer, Doctor"],
-    ["Mother Name", "No", "Full name of mother"],
-    ["Mother Mobile", "No", "Mobile number"],
-    ["Guardian Name", "No", "If different from father"],
-    ["Guardian Relation", "No", "e.g. Father, Uncle, Guardian"],
-    ["Guardian CNIC", "No", "Guardian CNIC"],
-    ["Guardian Mobile", "No", "Guardian mobile"],
-    ["Home Address", "No", "Full home address"],
-    ["City", "No", "City name"],
-    ["Postal Code", "No", "Postal/ZIP code"],
-    ["Blood Group", "No", "A+, A-, B+, B-, AB+, AB-, O+, O-"],
-    ["Religion", "No", "Islam, Christianity, Hinduism, Sikhism, Other"],
-    ["Nationality", "No", "e.g. Pakistani, Indian"],
-    ["Medical Condition", "No", "e.g. Asthma, None"],
-    ["Allergies", "No", "e.g. Penicillin, None"],
-    ["Status", "No", "active (default) / inactive / withdrawn"],
-  ];
-
-  const dataWs = XLSX.utils.aoa_to_sheet([ADM_TEMPLATE_HEADERS, sampleRow]);
-  // Style header row width hints
-  dataWs["!cols"] = ADM_TEMPLATE_HEADERS.map(() => ({ wch: 22 }));
-
-  const instrWs = XLSX.utils.aoa_to_sheet(instructionRows);
-  instrWs["!cols"] = [{ wch: 32 }, { wch: 10 }, { wch: 55 }];
+  const rows = [headers, sampleRow];
+  const dataWs = XLSX.utils.aoa_to_sheet(rows);
+  dataWs["!cols"] = autoColWidths(rows);
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, dataWs, "Admission Details");
-  XLSX.utils.book_append_sheet(wb, instrWs, "Instructions");
   XLSX.writeFile(wb, "admission_bulk_import_template.xlsx");
 }
 
@@ -1395,7 +1341,7 @@ export default function AdmissionRegisterPage() {
               firstName,
               lastName,
               gender:         row["Gender"]?.trim()                          || null,
-              dateOfBirth:    row["Date of Birth (YYYY-MM-DD)"]?.trim()      || null,
+              dateOfBirth:    (row["Date of Birth"] ?? row["Date of Birth (YYYY-MM-DD)"])?.trim() || null,
               admissionNo:    row["Admission No"]?.trim()                    || null,
               classId:        matchedClass?.id                               ?? null,
               email:          row["Email"]?.trim()                           || null,
