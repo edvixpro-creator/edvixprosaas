@@ -234,87 +234,127 @@ function ProfileDialog({
     (s) => s.guardianPhone && guardian.phone && s.guardianPhone === guardian.phone,
   );
   const totalFee = myStudents.reduce((sum, s) => sum + (feeMap[s.id] ?? 0), 0);
+  const initials = `${guardian.firstName[0] ?? ""}${guardian.lastName[0] ?? ""}`.toUpperCase();
+  const familyLabel = guardian.familyNumber != null ? `F-${String(guardian.familyNumber).padStart(4, "0")}` : null;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="rounded-2xl max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="text-base font-bold flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-teal-500 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
-              {guardian.firstName[0]}{guardian.lastName[0]}
-            </span>
-            {guardian.firstName} {guardian.lastName}
-          </DialogTitle>
-        </DialogHeader>
-
-        {/* Info grid */}
-        <div className="grid grid-cols-2 gap-2 py-2">
-          {[
-            { icon: <Phone size={12} />, label: "Phone", value: guardian.phone ?? "—" },
-            { icon: <CreditCard size={12} />, label: "CNIC", value: guardian.cnic ?? "—" },
-            { icon: <Mail size={12} />, label: "Email", value: guardian.email ?? "—" },
-            { icon: <Users size={12} />, label: "Relation", value: guardian.relation ?? "—" },
-            { icon: <GraduationCap size={12} />, label: "Family No.", value: guardian.familyNumber != null ? `F-${guardian.familyNumber}` : "—" },
-            { icon: <Users size={12} />, label: "Children", value: String(guardian.childrenCount) },
-          ].map(({ icon, label, value }) => (
-            <div key={label} className="bg-slate-50 rounded-xl px-3 py-2 flex items-center gap-2">
-              <span className="text-slate-400">{icon}</span>
-              <div>
-                <p className="text-[10px] text-slate-400 uppercase tracking-wide">{label}</p>
-                <p className="text-sm font-semibold text-slate-700 truncate max-w-[140px]">{value}</p>
+      <DialogContent className="rounded-2xl max-w-lg p-0 overflow-hidden gap-0">
+        {/* Hero header */}
+        <div className="bg-gradient-to-br from-slate-800 to-slate-900 px-6 pt-6 pb-5 relative">
+          <button
+            onClick={onClose}
+            className="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+          >
+            <X size={14} />
+          </button>
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center text-white text-xl font-bold shadow-lg shadow-blue-900/30 shrink-0">
+              {initials}
+            </div>
+            <div>
+              <h2 className="text-white text-lg font-bold leading-tight">
+                {guardian.firstName} {guardian.lastName}
+              </h2>
+              <div className="flex items-center gap-2 mt-1">
+                {familyLabel && (
+                  <span className="inline-flex items-center gap-1 bg-teal-500/20 text-teal-300 text-[11px] font-semibold px-2 py-0.5 rounded-full">
+                    <GraduationCap size={10} />
+                    {familyLabel}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 bg-white/10 text-white/70 text-[11px] font-semibold px-2 py-0.5 rounded-full">
+                  <Users size={10} />
+                  {myStudents.length} {myStudents.length === 1 ? "child" : "children"}
+                </span>
               </div>
             </div>
-          ))}
+          </div>
         </div>
 
-        {/* Children + fee */}
-        {myStudents.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wide">Children</p>
-            <div className="rounded-xl border border-slate-100 overflow-hidden">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100">
-                    <th className="text-left px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Name</th>
-                    <th className="text-left px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Class</th>
-                    <th className="text-left px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Adm. No</th>
-                    <th className="text-right px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">T.Fee</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {myStudents.map((s) => (
-                    <tr key={s.id} className="border-b border-slate-50 hover:bg-blue-50/30">
-                      <td className="px-3 py-2 font-medium text-slate-700">{s.firstName} {s.lastName}</td>
-                      <td className="px-3 py-2 text-slate-500">{s.className ?? "—"}</td>
-                      <td className="px-3 py-2 text-slate-500">{s.admissionNo ?? "—"}</td>
-                      <td className="px-3 py-2 text-right font-semibold text-slate-700">
-                        {feeMap[s.id] != null
-                          ? `Rs. ${Math.round(feeMap[s.id]).toLocaleString("en-PK")}`
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                {myStudents.length > 1 && (
-                  <tfoot>
-                    <tr className="bg-slate-50">
-                      <td colSpan={3} className="px-3 py-2 text-xs font-bold text-slate-500 uppercase tracking-wide">Total</td>
-                      <td className="px-3 py-2 text-right font-bold text-slate-800">
-                        Rs. {Math.round(totalFee).toLocaleString("en-PK")}
-                      </td>
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
+        <div className="p-5 space-y-4">
+          {/* Contact info */}
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { icon: <Phone size={13} className="text-blue-500" />, label: "Phone", value: guardian.phone ?? "—", bg: "bg-blue-50" },
+              { icon: <CreditCard size={13} className="text-violet-500" />, label: "CNIC", value: guardian.cnic ?? "—", bg: "bg-violet-50" },
+              { icon: <Mail size={13} className="text-amber-500" />, label: "Email", value: guardian.email ?? "—", bg: "bg-amber-50" },
+              { icon: <UserRound size={13} className="text-rose-500" />, label: "Relation", value: guardian.relation ?? "—", bg: "bg-rose-50" },
+            ].map(({ icon, label, value, bg }) => (
+              <div key={label} className={`${bg} rounded-xl px-3 py-2.5 flex items-start gap-2.5`}>
+                <div className="mt-0.5 shrink-0">{icon}</div>
+                <div className="min-w-0">
+                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wide">{label}</p>
+                  <p className="text-sm font-semibold text-slate-700 truncate">{value}</p>
+                </div>
+              </div>
+            ))}
           </div>
-        )}
 
-        <DialogFooter>
-          <button onClick={onClose} className="px-4 py-2 rounded-xl text-sm font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all">
-            Close
-          </button>
-        </DialogFooter>
+          {/* Children table */}
+          {myStudents.length > 0 ? (
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Enrolled Children</p>
+              <div className="rounded-xl border border-slate-100 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100">
+                      <th className="text-left px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Student</th>
+                      <th className="text-left px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Class</th>
+                      <th className="text-left px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Adm. No</th>
+                      <th className="text-right px-3 py-2 text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Fee</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {myStudents.map((s) => (
+                      <tr key={s.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 transition-colors">
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-[10px] font-bold text-slate-600 shrink-0">
+                              {s.firstName[0]}{s.lastName[0]}
+                            </span>
+                            <span className="font-medium text-slate-700">{s.firstName} {s.lastName}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-500 text-[13px]">{s.className ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-slate-500 text-[13px] font-mono">{s.admissionNo ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-right text-[13px] font-semibold text-slate-700">
+                          {feeMap[s.id] != null
+                            ? `Rs. ${Math.round(feeMap[s.id]).toLocaleString("en-PK")}`
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Total fee row */}
+              {myStudents.length >= 1 && (
+                <div className="mt-2 flex items-center justify-between bg-slate-800 rounded-xl px-4 py-2.5">
+                  <span className="text-xs font-semibold text-slate-300 uppercase tracking-wide">Total Family Fee</span>
+                  <span className="text-sm font-bold text-white">
+                    Rs. {Math.round(totalFee).toLocaleString("en-PK")}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-center py-6 text-slate-400 text-sm bg-slate-50 rounded-xl">
+              No active students linked to this guardian.
+            </div>
+          )}
+
+          {/* Close */}
+          <div className="flex justify-end pt-1">
+            <button
+              onClick={onClose}
+              className="px-5 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
