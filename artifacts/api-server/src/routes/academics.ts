@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   db,
   classesTable,
+  sectionsTable,
   subjectsTable,
   termsTable,
   studentsTable,
@@ -1072,6 +1073,13 @@ router.get("/grades", async (req, res): Promise<void> => {
       : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
+  // Look up section name from exam's sectionId
+  let rosterSectionName: string | null = null;
+  if (exam.sectionId) {
+    const [sec] = await db.select({ name: sectionsTable.name }).from(sectionsTable)
+      .where(and(eq(sectionsTable.schoolId, ctx.schoolId!), eq(sectionsTable.id, exam.sectionId)));
+    rosterSectionName = sec?.name ?? null;
+  }
   res.json(GetGradeRosterResponse.parse({
     exam,
     entries: students.map(s => {
@@ -1085,6 +1093,8 @@ router.get("/grades", async (req, res): Promise<void> => {
         grade: !isAbsent && m != null ? gradeLetter((m / exam.maxMarks) * 100) : null,
         isAbsent,
         teacherRemarks: g?.teacherRemarks ?? null,
+        guardianName: s.guardianName ?? null,
+        sectionName: rosterSectionName,
       };
     }),
   }));

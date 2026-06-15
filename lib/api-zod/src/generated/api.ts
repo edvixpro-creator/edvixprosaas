@@ -2581,7 +2581,9 @@ export const GetGradeRosterResponse = zod.object({
   "marks": zod.number().nullish(),
   "grade": zod.string().nullish(),
   "isAbsent": zod.boolean(),
-  "teacherRemarks": zod.string().nullish()
+  "teacherRemarks": zod.string().nullish(),
+  "guardianName": zod.string().nullish(),
+  "sectionName": zod.string().nullish()
 }))
 })
 

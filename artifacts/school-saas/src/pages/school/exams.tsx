@@ -1243,6 +1243,9 @@ function MarksEntryTab() {
                 <TableRow>
                   <TableHead className="w-8">#</TableHead>
                   <TableHead>Student</TableHead>
+                  <TableHead className="w-36">Father Name</TableHead>
+                  <TableHead className="w-24">Section</TableHead>
+                  <TableHead className="w-20">T.Marks</TableHead>
                   <TableHead className="w-28">Marks</TableHead>
                   <TableHead className="w-20">Absent</TableHead>
                   <TableHead>Teacher Remarks</TableHead>
@@ -1260,6 +1263,9 @@ function MarksEntryTab() {
                           <RemarkBadge studentId={e.studentId} />
                         </span>
                       </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{(e as any).guardianName ?? "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{(e as any).sectionName ?? "—"}</TableCell>
+                      <TableCell className="text-sm font-medium">{selectedExam?.maxMarks ?? "—"}</TableCell>
                       <TableCell>
                         {(() => {
                           const markVal = local.isAbsent ? "" : local.marks;
