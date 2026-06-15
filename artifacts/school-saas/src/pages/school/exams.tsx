@@ -666,50 +666,88 @@ function MarksEntryTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 items-center">
-        <Select value={meFilterClass || "_all_"} onValueChange={v => {
-          const val = v === "_all_" ? "" : v;
-          setMeFilterClass(val);
-          setMeFilterSection("");
-          setMeFilterSubject("");
-          setExamId("");
-          setLocalMarks({});
-        }}>
-          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All classes" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_all_">All classes</SelectItem>
-            {meClasses?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}{(c as any).section ? ` (${(c as any).section})` : ""}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={meFilterSection || "_all_"} onValueChange={v => { setMeFilterSection(v === "_all_" ? "" : v); setExamId(""); setLocalMarks({}); }}>
-          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All sections" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_all_">All sections</SelectItem>
-            {meSections.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={meFilterSubject || "_all_"} onValueChange={v => { setMeFilterSubject(v === "_all_" ? "" : v); setExamId(""); setLocalMarks({}); }}>
-          <SelectTrigger className="w-36 h-8 text-sm"><SelectValue placeholder="All subjects" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_all_">All subjects</SelectItem>
-            {meSubjects.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex-1 min-w-48">
-          <Select value={examId} onValueChange={v => { setExamId(v); setLocalMarks({}); }}>
-            <SelectTrigger><SelectValue placeholder="Select an exam..." /></SelectTrigger>
-            <SelectContent>
-              {exams?.map(e => (
-                <SelectItem key={e.id} value={e.id}>
-                  {e.name}{e.className ? ` — ${e.className}` : ""}{e.subjectName ? ` / ${e.subjectName}` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      {/* ── Filter card ── */}
+      <div className="bg-white rounded-lg border shadow-sm">
+        <div className="px-5 py-4 border-b">
+          <h3 className="text-base font-semibold text-gray-900">Update Exam Results</h3>
         </div>
-        {examId && (
+        <div className="px-5 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Select Exam */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-gray-600">Select Exam</label>
+            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLocalMarks({}); }}>
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="select an option" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none_">select an option</SelectItem>
+                {exams?.map(e => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.name}{e.subjectName ? ` / ${e.subjectName}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Class */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-gray-600">Class</label>
+            <Select value={meFilterClass || "_all_"} onValueChange={v => {
+              const val = v === "_all_" ? "" : v;
+              setMeFilterClass(val);
+              setMeFilterSection("");
+              setMeFilterSubject("");
+              setExamId("");
+              setLocalMarks({});
+            }}>
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="Select Class" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all_">Select Class</SelectItem>
+                {meClasses?.map(c => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}{(c as any).section ? ` (${(c as any).section})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Subject */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-gray-600">Select Subject / Course</label>
+            <Select value={meFilterSubject || "_all_"} onValueChange={v => { setMeFilterSubject(v === "_all_" ? "" : v); setExamId(""); setLocalMarks({}); }}>
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="Select Subject" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all_">Select Subject</SelectItem>
+                {meSubjects.map((s: any) => (
+                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Action buttons + meta row ── */}
+      {examId && selectedExam && (
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="text-sm text-muted-foreground flex gap-4 flex-wrap">
+            <span>Max Marks: <strong className="text-foreground">{selectedExam.maxMarks}</strong></span>
+            {selectedExam.passingMarks != null && (
+              <span>Passing: <strong className="text-foreground">{selectedExam.passingMarks}</strong></span>
+            )}
+            {selectedExam.className && (
+              <span>Class: <strong className="text-foreground">{selectedExam.className}</strong></span>
+            )}
+            {selectedExam.subjectName && (
+              <span>Subject: <strong className="text-foreground">{selectedExam.subjectName}</strong></span>
+            )}
+          </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={handleAiRemarks} disabled={aiLoading}>
               <Sparkles className="h-4 w-4 mr-1 text-purple-500" />
@@ -719,21 +757,6 @@ function MarksEntryTab() {
               {saveGrades.isPending ? "Saving…" : "Save All"}
             </Button>
           </div>
-        )}
-      </div>
-
-      {examId && selectedExam && (
-        <div className="text-sm text-muted-foreground flex gap-4 flex-wrap">
-          <span>Max Marks: <strong className="text-foreground">{selectedExam.maxMarks}</strong></span>
-          {selectedExam.passingMarks != null && (
-            <span>Passing: <strong className="text-foreground">{selectedExam.passingMarks}</strong></span>
-          )}
-          {selectedExam.className && (
-            <span>Class: <strong className="text-foreground">{selectedExam.className}</strong></span>
-          )}
-          {selectedExam.subjectName && (
-            <span>Subject: <strong className="text-foreground">{selectedExam.subjectName}</strong></span>
-          )}
         </div>
       )}
 
