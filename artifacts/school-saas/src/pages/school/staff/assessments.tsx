@@ -735,7 +735,7 @@ export default function StaffAssessmentsPage() {
                           <hr class="divider"/>
                         </div>
                         ${scoreCardHtml}
-                        <div class="footer" style="margin-top:8mm;">${signerHtml}</div>
+                        <div class="footer" style="margin-top:18mm;">${signerHtml}</div>
                         <div class="spacer"></div>
                       </div>
                     </body></html>`);
