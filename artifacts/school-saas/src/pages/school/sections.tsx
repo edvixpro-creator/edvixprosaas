@@ -97,11 +97,11 @@ export default function SectionsPage() {
   }
 
   async function handleSave() {
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || form.classId === "none") return;
     setSaving(true);
     try {
       const payload = {
-        classId: form.classId === "none" ? null : form.classId,
+        classId: form.classId,
         name: form.name.trim(),
         displayOrder: parseFloat(form.displayOrder) || 1,
         inchargeId: form.inchargeId === "none" ? null : form.inchargeId,
@@ -321,7 +321,7 @@ export default function SectionsPage() {
             </Button>
             <Button
               onClick={handleSave}
-              disabled={!form.name.trim() || saving}
+              disabled={!form.name.trim() || form.classId === "none" || saving}
               className="bg-green-600 hover:bg-green-700 text-white gap-2"
             >
               {saving ? "Saving…" : "Save"}

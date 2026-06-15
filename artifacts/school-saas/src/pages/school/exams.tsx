@@ -568,7 +568,9 @@ function MarksEntryTab() {
     [meAllSections, meFilterClass]);
 
   const meSubjects = useMemo(() =>
-    meFilterClass ? (meAllSubjects ?? []).filter((s: any) => s.classId === meFilterClass) : (meAllSubjects ?? []),
+    meFilterClass
+      ? (meAllSubjects ?? []).filter((s: any) => !s.classId || s.classId === meFilterClass)
+      : (meAllSubjects ?? []),
     [meAllSubjects, meFilterClass]);
 
   const exams = useMemo(() => (allExams ?? []).filter(e => {
@@ -681,11 +683,17 @@ function MarksEntryTab() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="_none_">select an option</SelectItem>
-                {exams?.map(e => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.name}{e.subjectName ? ` / ${e.subjectName}` : ""}
-                  </SelectItem>
-                ))}
+                {exams.length === 0 ? (
+                  <div className="py-3 px-3 text-xs text-muted-foreground text-center">
+                    No exams found. Create exams in the Schedule tab first.
+                  </div>
+                ) : (
+                  exams.map(e => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.name}{e.subjectName ? ` / ${e.subjectName}` : ""}
+                    </SelectItem>
+                  ))
+                )}
               </SelectContent>
             </Select>
           </div>
