@@ -1145,6 +1145,7 @@ export default function ActiveStudentsPage() {
                       >
                         {student.firstName} {student.lastName}
                       </span>
+                      <RemarkBadge studentId={student.id} />
                     </div>
                   </TableCell>
                   <TableCell className="text-sm">{student.guardianName ?? "-"}</TableCell>
