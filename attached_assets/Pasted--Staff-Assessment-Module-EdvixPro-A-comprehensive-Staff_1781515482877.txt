@@ -1,0 +1,124 @@
+# Staff Assessment Module (EdvixPro)
+
+A comprehensive Staff Assessment module helps schools evaluate teacher and staff performance, track growth, and support promotions, increments, and training decisions.
+
+## Main Features
+
+### 1. Assessment Setup
+
+* Create Assessment Cycles (Monthly, Quarterly, Annual)
+* Define Evaluation Criteria
+* Assign Weightage to Each Criterion
+* Department-wise Assessment Templates
+* Teacher & Non-Teaching Staff Assessments
+
+### 2. Performance Evaluation
+
+* Classroom Performance
+* Subject Knowledge
+* Lesson Planning
+* Student Results
+* Attendance & Punctuality
+* Discipline & Professional Conduct
+* Communication Skills
+* Parent Feedback
+* Teamwork & Collaboration
+* Administrative Compliance
+
+### 3. Assessment Methods
+
+* Self Assessment
+* Principal Assessment
+* Coordinator Assessment
+* HOD Assessment
+* Peer Review
+* Student Feedback
+* Parent Feedback
+
+### 4. Scoring System
+
+* Rating Scale (1-5)
+* Percentage-Based Scoring
+* Grade-Based Evaluation (A+, A, B+, B, C)
+* Automatic Performance Calculation
+* Overall Performance Index
+
+### 5. Performance Analytics
+
+* Performance Dashboard
+* Strengths & Weaknesses Analysis
+* Department Comparison
+* Historical Performance Trends
+* Year-on-Year Comparison
+* Performance Ranking
+
+### 6. AI-Powered Assessment
+
+* AI Performance Summary
+* AI Strength Analysis
+* AI Improvement Suggestions
+* AI Generated Performance Remarks
+* AI Training Recommendations
+* AI Promotion Readiness Score
+
+### 7. Certificates & Recognition
+
+* Best Teacher Certificate
+* Employee of the Month Certificate
+* Appreciation Certificate
+* Achievement Awards
+* Printable Certificates with School Logo
+* Certificate History
+
+### 8. Increment & Promotion
+
+* Promotion Recommendations
+* Salary Increment Suggestions
+* Performance-Based Rewards
+* Promotion History
+* Increment History
+* Approval Workflow
+
+### 9. Professional Development
+
+* Training Records
+* Workshops Attended
+* Certifications
+* Skill Development Tracking
+* Improvement Plans
+* Follow-up Reviews
+
+### 10. Reports
+
+* Individual Staff Assessment Report
+* Department Performance Report
+* Top Performers Report
+* Promotion Eligibility Report
+* Increment Recommendation Report
+* PDF & Print Reports
+
+## Dashboard Widgets
+
+* Total Staff Assessed
+* Pending Assessments
+* Completed Assessments
+* Average Performance Score
+* Top Performers
+* Promotion Eligible Staff
+* Increment Recommendations
+* Training Required Staff
+* Employee of the Month
+* Assessment Trends
+
+## Quick Actions
+
+* New Assessment
+* Evaluate Staff
+* Generate AI Remarks
+* Print Assessment Report
+* Generate Certificate
+* Recommend Promotion
+* Recommend Increment
+* View Performance History
+
+This module can be tightly integrated with the **HR & Payroll Module**, so assessment results automatically support promotions, increments, bonuses, and staff recognition across EdvixPro.

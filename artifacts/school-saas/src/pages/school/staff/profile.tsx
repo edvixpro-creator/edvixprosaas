@@ -15,7 +15,7 @@ import {
   getListStaffWorkExperienceQueryKey,
   getListStaffAttendanceQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -352,6 +352,45 @@ export default function StaffProfilePage() {
 
   const member = (allStaff ?? []).find(s => s.id === staffId);
 
+  /* ── Monthly Leave Record ── */
+  const now = useMemo(() => new Date(), []);
+  const currentYear  = now.getFullYear();
+  const currentMonth = now.getMonth();
+
+  const { data: payrollPolicy } = useQuery({
+    queryKey: ["payroll-policy"],
+    queryFn:  () => fetch("/api/payroll-policy", { credentials: "include" }).then(r => r.json()) as Promise<{
+      leaveAllowedMonthly: number;
+      shortLeaveAllowedMonthly: number;
+      lateArrivalAllowedMonthly: number;
+    }>,
+  });
+
+  const { data: currYearAtt } = useListStaffAttendance(
+    staffId,
+    { year: currentYear },
+    { query: { queryKey: getListStaffAttendanceQueryKey(staffId, { year: currentYear }), enabled: !!staffId } },
+  );
+
+  const leaveRecord = useMemo(() => {
+    const monthRecs = (currYearAtt ?? []).filter(r => {
+      const d = new Date(r.date);
+      return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+    });
+    const leavesAvailed      = monthRecs.filter(r => r.status === "leave").length;
+    const shortLeavesAvailed = monthRecs.filter(r => r.status === "halfday").length;
+    const lateAvailed        = monthRecs.filter(r => r.status === "late").length;
+    const leavesAllowed      = payrollPolicy?.leaveAllowedMonthly      ?? 1;
+    const shortAllowed       = payrollPolicy?.shortLeaveAllowedMonthly  ?? 0;
+    const lateAllowed        = payrollPolicy?.lateArrivalAllowedMonthly ?? 0;
+    return [
+      { type: "Leaves",        allowed: leavesAllowed, availed: leavesAvailed,      remaining: Math.max(0, leavesAllowed - leavesAvailed) },
+      { type: "Short Leaves",  allowed: shortAllowed,  availed: shortLeavesAvailed, remaining: Math.max(0, shortAllowed  - shortLeavesAvailed) },
+      { type: "Late Arrivals", allowed: lateAllowed,   availed: lateAvailed,        remaining: Math.max(0, lateAllowed   - lateAvailed) },
+    ];
+  }, [currYearAtt, payrollPolicy, currentYear, currentMonth]);
+
+
   /* ── Hooks that must stay above any early return ── */
   const handleCropDone = useCallback(async (dataUrl: string) => {
     setCropSrc(null);
@@ -647,13 +686,13 @@ export default function StaffProfilePage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {[["Leaves", 1, 0, 1, "green"], ["Short Leaves", 0, 0, 0, "blue"], ["Late Arrivals", 0, 0, 0, "orange"]].map(([type, allowed, availed, remaining, color], i) => (
+                    {leaveRecord.map((row, i) => (
                       <tr key={i} className={i % 2 === 0 ? "bg-white" : "bg-gray-50/50"}>
                         <td className="px-5 py-2.5 text-gray-400 text-xs">{i + 1}</td>
-                        <td className="px-5 py-2.5 text-gray-700 font-medium">{type}</td>
-                        <td className="px-5 py-2.5"><span className="bg-blue-100 text-blue-700 text-xs font-semibold px-2 py-0.5 rounded-full">{allowed}</span></td>
-                        <td className="px-5 py-2.5"><span className="bg-red-100 text-red-600 text-xs font-semibold px-2 py-0.5 rounded-full">{availed}</span></td>
-                        <td className="px-5 py-2.5"><span className="bg-green-100 text-green-700 text-xs font-semibold px-2 py-0.5 rounded-full">{remaining}</span></td>
+                        <td className="px-5 py-2.5 text-gray-700 font-medium">{row.type}</td>
+                        <td className="px-5 py-2.5"><span className="bg-blue-100 text-blue-700 text-xs font-semibold px-2 py-0.5 rounded-full">{row.allowed}</span></td>
+                        <td className="px-5 py-2.5"><span className="bg-red-100 text-red-600 text-xs font-semibold px-2 py-0.5 rounded-full">{row.availed}</span></td>
+                        <td className="px-5 py-2.5"><span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${row.remaining > 0 ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-500"}`}>{row.remaining}</span></td>
                       </tr>
                     ))}
                   </tbody>
