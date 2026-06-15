@@ -171,12 +171,15 @@ function SectionHeading({ icon, label, color }: { icon: React.ReactNode; label: 
 
 const ADM_STORAGE_KEY = "admission_form_field_settings_v2";
 
-function loadAdmissionFieldVis(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(ADM_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
+function loadJson<T>(key: string, fallback: T): T {
+  try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : fallback; } catch { return fallback; }
 }
+
+function loadAdmissionFieldVis():    Record<string, boolean>    { return loadJson(ADM_STORAGE_KEY, {}); }
+function loadAdmissionFieldNames():  Record<string, string>     { return loadJson("admission_form_field_names_v2", {}); }
+function loadAdmissionCustomFields(): Record<string, string[]>  { return loadJson("admission_form_custom_fields_v2", {}); }
+
+function custKey(secId: string, idx: number) { return `${secId}__c${idx}`; }
 
 /* ─── registration form ──────────────────────────────────────── */
 
@@ -303,10 +306,32 @@ function RegistrationForm({
     [allSections, form.classId],
   );
 
-  const fieldVis = useMemo(loadAdmissionFieldVis, []);
-  const fv = (sec: string, idx: number) => fieldVis[`${sec}__${idx}`] ?? true;
+  const fieldVis     = useMemo(loadAdmissionFieldVis, []);
+  const fieldNames   = useMemo(loadAdmissionFieldNames, []);
+  const customFields = useMemo(loadAdmissionCustomFields, []);
+
+  const fv  = (sec: string, idx: number) => fieldVis[`${sec}__${idx}`] ?? true;
+  const cfv = (sec: string, idx: number) => fieldVis[custKey(sec, idx)] ?? true;
   const secVis = (sec: string, count: number) =>
-    Array.from({ length: count }, (_, i) => fv(sec, i)).some(Boolean);
+    Array.from({ length: count }, (_, i) => fv(sec, i)).some(Boolean) ||
+    (customFields[sec] ?? []).some((_, i) => cfv(sec, i));
+  const lbl = (key: string, def: string) => fieldNames[key] || def;
+
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
+
+  const renderCustomFields = (secId: string) => {
+    const fields = customFields[secId] ?? [];
+    return fields.map((fieldLabel, i) => cfv(secId, i) ? (
+      <div key={`${secId}-c${i}`} className="space-y-1">
+        <Label className="text-xs text-muted-foreground">{lbl(custKey(secId, i), fieldLabel)}</Label>
+        <Input
+          value={customFieldValues[custKey(secId, i)] ?? ""}
+          onChange={e => setCustomFieldValues(p => ({ ...p, [custKey(secId, i)]: e.target.value }))}
+          placeholder={lbl(custKey(secId, i), fieldLabel)}
+        />
+      </div>
+    ) : null);
+  };
 
   const f = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((p) => ({ ...p, [key]: e.target.value }));
@@ -449,6 +474,7 @@ function RegistrationForm({
             </Select>
           </div>
           )}
+          {renderCustomFields("admission")}
         </div>
       </div>
 
@@ -534,6 +560,7 @@ function RegistrationForm({
                 </Select>
               </div>
               )}
+              {renderCustomFields("student")}
             </div>
           </div>
           <div>
@@ -560,6 +587,7 @@ function RegistrationForm({
                 <Input placeholder="Postal Code" value={form.postalCode} onChange={f("postalCode")} />
               </div>
               )}
+              {renderCustomFields("address")}
             </div>
           </div>
         </div>
@@ -627,6 +655,7 @@ function RegistrationForm({
                 <div className="relative"><Banknote size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="e.g. 50000" value={form.fatherIncome} onChange={f("fatherIncome")} className="pl-7" /></div>
               </div>
               )}
+              {renderCustomFields("father")}
             </div>
           </div>
           {/* Mother */}
@@ -663,6 +692,7 @@ function RegistrationForm({
                 <div className="relative"><Briefcase size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="e.g. Teacher, Homemaker" value={form.motherOccupation} onChange={f("motherOccupation")} className="pl-7" /></div>
               </div>
               )}
+              {renderCustomFields("mother")}
             </div>
           </div>
           {/* Guardian */}
@@ -696,6 +726,7 @@ function RegistrationForm({
                 <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="03xx-xxxxxxx" value={form.guardianMobile} onChange={f("guardianMobile")} className="pl-7" /></div>
               </div>
               )}
+              {renderCustomFields("guardian")}
             </div>
           </div>
         </div>
@@ -748,6 +779,7 @@ function RegistrationForm({
             <Input placeholder="Reason" value={form.reasonLeaving} onChange={f("reasonLeaving")} />
           </div>
           )}
+          {renderCustomFields("prevschool")}
         </div>
       </div>
       )}
@@ -780,6 +812,7 @@ function RegistrationForm({
                 <div className="relative"><MapPin size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Drop address" value={form.dropLocation} onChange={f("dropLocation")} className="pl-7" /></div>
               </div>
               )}
+              {renderCustomFields("transport")}
             </div>
           )}
         </div>
@@ -824,6 +857,8 @@ function RegistrationForm({
             <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="03xx-xxxxxxx" value={form.emergencyContactNumber} onChange={f("emergencyContactNumber")} className="pl-7" /></div>
           </div>
           )}
+          {renderCustomFields("medical")}
+          {renderCustomFields("emergency")}
         </div>
       </div>
       )}
@@ -896,6 +931,7 @@ function RegistrationForm({
               </div>
             </div>
           ) : null)}
+          {renderCustomFields("fees")}
         </div>
       </div>
       )}
@@ -922,6 +958,16 @@ function RegistrationForm({
               <Checkbox checked={docs[key]} onCheckedChange={(v) => setDocs((d) => ({ ...d, [key]: !!v }))} />
               {label}
             </label>
+          ) : null)}
+          {(customFields["documents"] ?? []).map((fieldLabel, i) => cfv("documents", i) ? (
+            <div key={`documents-c${i}`} className="space-y-1">
+              <Label className="text-xs text-muted-foreground">{lbl(custKey("documents", i), fieldLabel)}</Label>
+              <Input
+                value={customFieldValues[custKey("documents", i)] ?? ""}
+                onChange={e => setCustomFieldValues(p => ({ ...p, [custKey("documents", i)]: e.target.value }))}
+                placeholder={lbl(custKey("documents", i), fieldLabel)}
+              />
+            </div>
           ) : null)}
         </div>
       </div>
