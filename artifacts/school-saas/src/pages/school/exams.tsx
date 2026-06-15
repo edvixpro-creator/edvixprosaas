@@ -597,10 +597,6 @@ function OverviewTab({ onTabChange }: { onTabChange: (tab: string) => void }) {
         </Card>
       </div>
 
-      <div className="flex gap-3 flex-wrap">
-        <Button variant="outline" onClick={() => onTabChange("term-exams")}><Plus className="h-4 w-4 mr-1" />New Term Exam</Button>
-        <Button variant="outline" onClick={() => onTabChange("marks-entry")}><FileText className="h-4 w-4 mr-1" />Enter Marks</Button>
-      </div>
     </div>
   );
 }
