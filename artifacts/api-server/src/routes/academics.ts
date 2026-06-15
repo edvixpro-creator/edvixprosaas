@@ -735,7 +735,7 @@ router.get("/exams/analytics", async (req, res): Promise<void> => {
     })
     .slice(0, 5);
   const upcoming = allExams
-    .filter(e => e.date && e.date > today)
+    .filter(e => e.date && e.date >= today)
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
     .slice(0, 5);
   const [recentSerialized, upcomingSerialized] = await Promise.all([
