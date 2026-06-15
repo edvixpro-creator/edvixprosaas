@@ -78,6 +78,7 @@ import ActiveStudentsPage from "@/pages/school/students/active";
 import StudentProfilePage from "@/pages/school/students/profile";
 import FamilyListPage from "@/pages/school/students/families";
 import AdmissionRegisterPage from "@/pages/school/students/admissions";
+import AdmissionFormPage from "@/pages/school/students/admission-form";
 import WithdrawalRegisterPage from "@/pages/school/students/withdrawals";
 import OldStudentsPage from "@/pages/school/students/old";
 import ExtraCoachingPage from "@/pages/school/students/extra-coaching";
@@ -582,6 +583,7 @@ function ClerkProviderWithRoutes() {
             <Route path="/students/active" component={() => <Layout><ActiveStudentsPage /></Layout>} />
             <Route path="/students/families" component={() => <Layout><FamilyListPage /></Layout>} />
             <Route path="/students/admissions" component={() => <Layout><AdmissionRegisterPage /></Layout>} />
+            <Route path="/students/admission-form" component={() => <Layout><AdmissionFormPage /></Layout>} />
             <Route path="/students/withdrawals" component={() => <Layout><WithdrawalRegisterPage /></Layout>} />
             <Route path="/students/old" component={() => <Layout><OldStudentsPage /></Layout>} />
             <Route path="/students/extra-coaching" component={() => <Layout><ExtraCoachingPage /></Layout>} />

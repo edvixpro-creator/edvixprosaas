@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef } from "react";
+import { useLocation } from "wouter";
 import { StudentAvatar } from "./student-avatar";
 import * as XLSX from "xlsx";
 import {
@@ -80,6 +81,7 @@ import {
   FileText,
   Banknote,
   Briefcase,
+  Settings2,
 } from "lucide-react";
 import { ImageCropDialog } from "@/components/image-crop-dialog";
 
@@ -1016,6 +1018,7 @@ export default function AdmissionRegisterPage() {
     XLSX.writeFile(wb, "admission_register.xlsx");
   };
 
+  const [, setLocation] = useLocation();
   const year = new Date().getFullYear();
   const showTable = !registerOpen && !importOpen;
 
@@ -1040,6 +1043,13 @@ export default function AdmissionRegisterPage() {
         >
           <Users size={15} />
           Import Students
+        </button>
+        <button
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-[#1e3a5f] to-[#2a5298] shadow-sm hover:from-[#162d4a] hover:to-[#1e3a8a] transition-all"
+          onClick={() => setLocation("/school/students/admission-form")}
+        >
+          <Settings2 size={15} />
+          Manage Admission Form
         </button>
       </div>
 
