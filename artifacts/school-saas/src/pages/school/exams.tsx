@@ -116,7 +116,7 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
   const [maxMarks,       setMaxMarks]       = useState(String(exam?.maxMarks ?? 100));
   const [passingMarks,   setPassingMarks]   = useState(String(exam?.passingMarks ?? ""));
   const [date,           setDate]           = useState(toDateStr(exam?.date));
-  const [status,         setStatus]         = useState(exam?.status ?? "draft");
+  const [status,         setStatus]         = useState(exam?.status ?? "open");
   const [venue,          setVenue]          = useState(exam?.venue ?? "");
   const [duration,       setDuration]       = useState(String(exam?.duration ?? ""));
   const [description,    setDescription]    = useState(exam?.description ?? "");
@@ -181,7 +181,7 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
     setMaxMarks(String(exam?.maxMarks ?? 100));
     setPassingMarks(String(exam?.passingMarks ?? ""));
     setDate(toDateStr(exam?.date));
-    setStatus(exam?.status ?? "draft");
+    setStatus(exam?.status ?? "open");
     setVenue(exam?.venue ?? "");
     setDuration(String(exam?.duration ?? ""));
     setDescription(exam?.description ?? "");
@@ -346,8 +346,8 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
               </div>
             </div>
 
-            {/* Row 3: Term Name + Result Date */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Row 3: Term Name + Result Date + Status */}
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-sm text-muted-foreground">Term Name <span className="text-red-500">*</span></Label>
                 <div className="relative">
@@ -365,6 +365,26 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
                 <div className="relative">
                   <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input type="date" value={resultDate} onChange={e => setResultDate(e.target.value)} className="h-10 pl-8" />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Status</Label>
+                <div className="flex h-10 rounded-md border border-input overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setStatus("open")}
+                    className={`flex-1 text-sm font-medium transition-colors ${status === "open" ? "bg-green-500 text-white" : "bg-background text-muted-foreground hover:bg-accent"}`}
+                  >
+                    Open
+                  </button>
+                  <div className="w-px bg-border" />
+                  <button
+                    type="button"
+                    onClick={() => setStatus("closed")}
+                    className={`flex-1 text-sm font-medium transition-colors ${status === "closed" ? "bg-red-500 text-white" : "bg-background text-muted-foreground hover:bg-accent"}`}
+                  >
+                    Closed
+                  </button>
                 </div>
               </div>
             </div>
@@ -593,10 +613,12 @@ function fmtDMY(d: Date | string | null | undefined) {
 }
 
 const TERM_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  open:             { label: "Open",            cls: "bg-green-100 text-green-700 border-green-200" },
+  closed:           { label: "Closed",          cls: "bg-red-100 text-red-600 border-red-200" },
   draft:            { label: "Draft",           cls: "bg-gray-100 text-gray-600 border-gray-200" },
   scheduled:        { label: "Scheduled",       cls: "bg-blue-100 text-blue-700 border-blue-200" },
-  opened:           { label: "Opened",          cls: "bg-green-100 text-green-700 border-green-200" },
-  ongoing:          { label: "Opened",          cls: "bg-green-100 text-green-700 border-green-200" },
+  opened:           { label: "Open",            cls: "bg-green-100 text-green-700 border-green-200" },
+  ongoing:          { label: "Open",            cls: "bg-green-100 text-green-700 border-green-200" },
   completed:        { label: "Completed",       cls: "bg-slate-100 text-slate-600 border-slate-200" },
   result_declared:  { label: "Result Declared", cls: "bg-purple-100 text-purple-700 border-purple-200" },
 };
