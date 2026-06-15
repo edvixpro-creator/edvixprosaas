@@ -51,7 +51,7 @@ router.get("/promotion/students", async (req, res): Promise<void> => {
     .select()
     .from(studentsTable)
     .where(and(...conditions))
-    .orderBy(studentsTable.firstName, studentsTable.lastName);
+    .orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.firstName, studentsTable.lastName);
 
   if (search) {
     const q = search.toLowerCase();

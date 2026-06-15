@@ -209,7 +209,7 @@ router.get("/students", requireRole("school_admin", "teacher"), async (req, res)
     .from(studentsTable)
     .leftJoin(classesTable, eq(classesTable.id, studentsTable.classId))
     .where(and(...conds))
-    .orderBy(studentsTable.lastName);
+    .orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName);
 
   res.json(
     ListStudentsResponse.parse(

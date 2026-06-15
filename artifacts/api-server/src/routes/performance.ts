@@ -137,7 +137,7 @@ router.get("/performance-results", requireRole("school_admin"), async (req, res)
   const studentWhere = test.classId
     ? and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.classId, test.classId), eq(studentsTable.status, "active"))
     : and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.status, "active"));
-  const students = await db.select().from(studentsTable).where(studentWhere).orderBy(studentsTable.firstName);
+  const students = await db.select().from(studentsTable).where(studentWhere).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.firstName);
 
   const results = await db.select().from(performanceResultsTable).where(
     and(eq(performanceResultsTable.testId, testId), eq(performanceResultsTable.schoolId, ctx.schoolId!))

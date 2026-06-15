@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, inArray, count } from "drizzle-orm";
+import { eq, and, inArray, count, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -463,7 +463,7 @@ router.get("/attendance", async (req, res): Promise<void> => {
     .select()
     .from(studentsTable)
     .where(eq(studentsTable.classId, classId))
-    .orderBy(studentsTable.lastName);
+    .orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName);
   const existing = await db
     .select()
     .from(attendanceTable)
@@ -545,7 +545,7 @@ router.post("/attendance", async (req, res): Promise<void> => {
     .select()
     .from(studentsTable)
     .where(eq(studentsTable.classId, classId))
-    .orderBy(studentsTable.lastName);
+    .orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName);
   const existing = await db
     .select()
     .from(attendanceTable)
@@ -857,7 +857,7 @@ router.get("/exams/class-overview", async (req, res): Promise<void> => {
   // All students in class
   const students = await db.select().from(studentsTable)
     .where(and(eq(studentsTable.schoolId, schoolId), eq(studentsTable.classId, classId)))
-    .orderBy(studentsTable.lastName);
+    .orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName);
 
   // All grades for these exams
   const allGrades = examIds.length > 0
@@ -950,7 +950,7 @@ router.get("/exams/:examId/results", async (req, res): Promise<void> => {
     .orderBy(gradeConfigTable.minPercent);
 
   const students = exam.classId
-    ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(studentsTable.lastName)
+    ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
     : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
@@ -1028,7 +1028,7 @@ router.get("/grades", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Forbidden" }); return;
   }
   const students = exam.classId
-    ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(studentsTable.lastName)
+    ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
     : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
@@ -1079,7 +1079,7 @@ router.post("/grades", async (req, res): Promise<void> => {
     });
   }
   const students = exam.classId
-    ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(studentsTable.lastName)
+    ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
     : [];
   const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
