@@ -11,6 +11,7 @@ import {
   timetableTable,
   membershipsTable,
   studentHistoryTable,
+  campusSettingsTable,
 } from "@workspace/db";
 import {
   ListStudentsQueryParams,
@@ -56,8 +57,24 @@ router.use((req, res, next) => {
   return requireRole("school_admin")(req, res, next);
 });
 
-function nextAdmissionNo(): string {
-  return `ADM${Date.now().toString().slice(-7)}`;
+async function nextAdmissionNo(schoolId: string): Promise<string> {
+  const [settings] = await db
+    .select({ admissionPrefix: campusSettingsTable.admissionPrefix })
+    .from(campusSettingsTable)
+    .where(eq(campusSettingsTable.schoolId, schoolId));
+  const prefix = (settings?.admissionPrefix ?? "ADM").toUpperCase();
+
+  const [maxRow] = await db
+    .select({ maxNo: max(studentsTable.admissionNo) })
+    .from(studentsTable)
+    .where(eq(studentsTable.schoolId, schoolId));
+
+  // Extract the numeric part from the highest existing admission number
+  const raw = maxRow?.maxNo ?? "";
+  const parsed = parseInt(raw.includes("-") ? raw.split("-").pop()! : raw, 10);
+  const nextNo = (isNaN(parsed) ? 0 : parsed) + 1;
+
+  return `${prefix}-${String(nextNo).padStart(4, "0")}`;
 }
 
 async function linkStudentToFamily(
@@ -246,7 +263,7 @@ router.post("/students", async (req, res): Promise<void> => {
       firstName: b.firstName,
       lastName: b.lastName,
       email: b.email ?? null,
-      admissionNo: b.admissionNo || nextAdmissionNo(),
+      admissionNo: b.admissionNo || await nextAdmissionNo(ctx.schoolId!),
       classRollNo: (b as any).classRollNo ?? null,
       classId: b.classId ?? null,
       gender: b.gender ?? null,
