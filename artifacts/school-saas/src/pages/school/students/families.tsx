@@ -62,7 +62,18 @@ import {
   GraduationCap,
   Loader2,
   X,
+  Trash2,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import type { Guardian } from "@workspace/api-client-react";
 
@@ -371,6 +382,8 @@ export default function FamilyListPage() {
   const [advSearchOpen, setAdvSearchOpen] = useState(false);
   const [editGuardian, setEditGuardian] = useState<Guardian | null>(null);
   const [profileGuardian, setProfileGuardian] = useState<Guardian | null>(null);
+  const [deleteGuardianId, setDeleteGuardianId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { data: guardians, isLoading } = useListGuardians({
     query: { queryKey: getListGuardiansQueryKey() },
@@ -433,6 +446,22 @@ export default function FamilyListPage() {
   const handleSaved = (updated: Guardian) => {
     queryClient.invalidateQueries({ queryKey: getListGuardiansQueryKey() });
     setEditGuardian(null);
+  };
+
+  const handleDeleteGuardian = async () => {
+    if (!deleteGuardianId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/guardians/${deleteGuardianId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      queryClient.invalidateQueries({ queryKey: getListGuardiansQueryKey() });
+      toast({ title: "Guardian removed successfully." });
+      setDeleteGuardianId(null);
+    } catch {
+      toast({ title: "Could not remove guardian", variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -650,6 +679,14 @@ export default function FamilyListPage() {
                         >
                           <UserRound size={13} />
                         </button>
+                        {/* 5. Remove */}
+                        <button
+                          title="Remove guardian"
+                          onClick={() => setDeleteGuardianId(guardian.id)}
+                          className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-all"
+                        >
+                          <Trash2 size={13} />
+                        </button>
                         {/* 5. More */}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -697,6 +734,28 @@ export default function FamilyListPage() {
           </Table>
         </div>
       )}
+      {/* Delete confirmation */}
+      <AlertDialog open={!!deleteGuardianId} onOpenChange={(open) => { if (!open) setDeleteGuardianId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Guardian?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove the guardian and unlink them from all students. Students themselves will not be deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={handleDeleteGuardian}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {deleting ? "Removing…" : "Remove"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
     </div>
   );
 }

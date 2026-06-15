@@ -1039,4 +1039,24 @@ router.post("/guardians", async (req, res): Promise<void> => {
   );
 });
 
+router.delete("/guardians/:guardianId", async (req, res): Promise<void> => {
+  const ctx = getCtx(req);
+  const { guardianId } = req.params;
+  const [existing] = await db
+    .select({ id: guardiansTable.id })
+    .from(guardiansTable)
+    .where(and(eq(guardiansTable.schoolId, ctx.schoolId!), eq(guardiansTable.id, guardianId)));
+  if (!existing) {
+    res.status(404).json({ error: "Guardian not found" });
+    return;
+  }
+  await db.delete(guardianStudentsTable).where(
+    and(eq(guardianStudentsTable.schoolId, ctx.schoolId!), eq(guardianStudentsTable.guardianId, guardianId)),
+  );
+  await db.delete(guardiansTable).where(
+    and(eq(guardiansTable.schoolId, ctx.schoolId!), eq(guardiansTable.id, guardianId)),
+  );
+  res.status(204).end();
+});
+
 export default router;
