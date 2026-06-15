@@ -106,19 +106,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const [name,           setName]           = useState(exam?.name ?? "");
   const [examType,       setExamType]       = useState(exam?.examType ?? "");
   const [classId,        setClassId]        = useState(exam?.classId ?? "");
-  const [classIds,       setClassIds]       = useState<string[]>(() => {
-    const ids = (exam as any)?.multiClassIds;
-    if (Array.isArray(ids) && ids.length > 0) return ids;
-    if (exam?.classId) return [exam.classId];
-    return [];
-  });
-
-  useEffect(() => {
-    const ids = (exam as any)?.multiClassIds;
-    if (Array.isArray(ids) && ids.length > 0) setClassIds(ids);
-    else if (exam?.classId) setClassIds([exam.classId]);
-    else setClassIds([]);
-  }, [exam?.id]);
+  const [classIds,       setClassIds]       = useState<string[]>([]);
   const [subjectId,      setSubjectId]      = useState(exam?.subjectId ?? "");
   const [termId,         setTermId]         = useState(exam?.termId ?? "");
   const [maxMarks,       setMaxMarks]       = useState(String(exam?.maxMarks ?? 100));
@@ -136,6 +124,26 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const { data: classes } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
   const { data: subjects } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
   const { data: terms }   = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
+
+  // Sync classIds whenever the exam or the class list (async) becomes available
+  useEffect(() => {
+    if (!exam) return;
+    const multi = (exam as any)?.multiClassIds;
+    if (Array.isArray(multi) && multi.length > 0) {
+      setClassIds(multi);
+      return;
+    }
+    if (exam.classId) {
+      setClassIds([exam.classId]);
+      return;
+    }
+    // Fallback: match by className in case UUID isn't wired (e.g. legacy records)
+    if (exam.className && classes) {
+      const found = classes.find((c: any) => c.name === exam.className);
+      if (found) { setClassIds([found.id]); return; }
+    }
+    setClassIds([]);
+  }, [exam?.id, classes]);
 
   const createExam = useCreateExam({
     mutation: {
