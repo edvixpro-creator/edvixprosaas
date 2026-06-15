@@ -1110,7 +1110,7 @@ function MarksEntryTab() {
         <div className="px-5 py-4 border-b">
           <h3 className="text-base font-semibold text-gray-900">Update Exam Results</h3>
         </div>
-        <div className="px-5 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="px-5 py-5 grid grid-cols-1 sm:grid-cols-4 gap-4">
           {/* Class */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-gray-600">Class</label>
@@ -1156,6 +1156,26 @@ function MarksEntryTab() {
               <SelectContent>
                 <SelectItem value="_all_">All Sections</SelectItem>
                 {meSections.map((s: any) => (
+                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Subject */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-gray-600">Subject</label>
+            <Select value={meFilterSubject || "_all_"} onValueChange={v => {
+              setMeFilterSubject(v === "_all_" ? "" : v);
+              setExamId("");
+              setLocalMarks({});
+            }}>
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="All Subjects" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all_">All Subjects</SelectItem>
+                {meSubjects.map((s: any) => (
                   <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                 ))}
               </SelectContent>
