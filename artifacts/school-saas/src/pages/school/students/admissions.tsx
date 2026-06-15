@@ -167,6 +167,17 @@ function SectionHeading({ icon, label, color }: { icon: React.ReactNode; label: 
   );
 }
 
+/* ─── admission form field-visibility helpers ────────────────── */
+
+const ADM_STORAGE_KEY = "admission_form_field_settings_v2";
+
+function loadAdmissionFieldVis(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(ADM_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
 /* ─── registration form ──────────────────────────────────────── */
 
 const OCCUPATIONS = ["Business", "Government Employee", "Private Employee", "Teacher", "Doctor", "Engineer", "Farmer", "Other"];
@@ -292,6 +303,11 @@ function RegistrationForm({
     [allSections, form.classId],
   );
 
+  const fieldVis = useMemo(loadAdmissionFieldVis, []);
+  const fv = (sec: string, idx: number) => fieldVis[`${sec}__${idx}`] ?? true;
+  const secVis = (sec: string, count: number) =>
+    Array.from({ length: count }, (_, i) => fv(sec, i)).some(Boolean);
+
   const f = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((p) => ({ ...p, [key]: e.target.value }));
 
@@ -367,6 +383,7 @@ function RegistrationForm({
               <span className="ml-auto text-[10px] font-normal bg-teal-100 text-teal-700 rounded px-1.5 py-0.5 tracking-wide">Auto</span>
             </div>
           </div>
+          {fv("admission", 1) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Admission Date</Label>
             <div className="relative">
@@ -374,6 +391,8 @@ function RegistrationForm({
               <Input type="date" value={form.admissionDate} onChange={f("admissionDate")} className="pl-7" />
             </div>
           </div>
+          )}
+          {fv("admission", 2) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Academic Session</Label>
             <div className="relative">
@@ -381,6 +400,8 @@ function RegistrationForm({
               <Input placeholder="e.g. 2024–25" value={form.academicSession} onChange={f("academicSession")} className="pl-7" />
             </div>
           </div>
+          )}
+          {fv("admission", 3) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Campus</Label>
             <div className="relative">
@@ -388,6 +409,8 @@ function RegistrationForm({
               <Input placeholder="Campus name" value={form.campus} onChange={f("campus")} className="pl-7" />
             </div>
           </div>
+          )}
+          {fv("admission", 4) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Class Applying For <span className="text-red-500">*</span></Label>
             <Select value={form.classId} onValueChange={(v) => setForm((p) => ({ ...p, classId: v, section: "" }))}>
@@ -395,6 +418,8 @@ function RegistrationForm({
               <SelectContent>{classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          )}
+          {fv("admission", 6) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Class Roll No</Label>
             <div className="relative">
@@ -402,6 +427,8 @@ function RegistrationForm({
               <Input placeholder="e.g. 01" value={form.classRollNo} onChange={f("classRollNo")} className="pl-7" />
             </div>
           </div>
+          )}
+          {fv("admission", 5) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Section</Label>
             <Select
@@ -421,6 +448,7 @@ function RegistrationForm({
               </SelectContent>
             </Select>
           </div>
+          )}
         </div>
       </div>
 
@@ -434,6 +462,7 @@ function RegistrationForm({
           <div>
             <p className="text-xs font-semibold text-indigo-700 uppercase tracking-wide mb-3 border-l-2 border-indigo-400 pl-2">Personal Details</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {fv("student", 0) && (
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs text-muted-foreground">Student Full Name <span className="text-red-500">*</span></Label>
                 <div className="relative">
@@ -441,6 +470,8 @@ function RegistrationForm({
                   <Input placeholder="Full name as per B-Form" value={form.studentName} onChange={f("studentName")} className="pl-7" required />
                 </div>
               </div>
+              )}
+              {fv("student", 1) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Gender</Label>
                 <Select value={form.gender} onValueChange={(v) => setForm((p) => ({ ...p, gender: v }))}>
@@ -448,6 +479,8 @@ function RegistrationForm({
                   <SelectContent>{GENDER_OPTIONS.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              )}
+              {fv("student", 2) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Date of Birth</Label>
                 <div className="relative">
@@ -455,6 +488,8 @@ function RegistrationForm({
                   <Input type="date" value={form.dateOfBirth} onChange={f("dateOfBirth")} className="pl-7" />
                 </div>
               </div>
+              )}
+              {fv("student", 3) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Place of Birth</Label>
                 <div className="relative">
@@ -462,6 +497,8 @@ function RegistrationForm({
                   <Input placeholder="City / Town" value={form.placeOfBirth} onChange={f("placeOfBirth")} className="pl-7" />
                 </div>
               </div>
+              )}
+              {fv("student", 4) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">B-Form / CNIC No</Label>
                 <div className="relative">
@@ -469,6 +506,8 @@ function RegistrationForm({
                   <Input placeholder="xxxxx-xxxxxxx-x" value={form.bForm} onChange={f("bForm")} className="pl-7" />
                 </div>
               </div>
+              )}
+              {fv("student", 5) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Nationality</Label>
                 <Select value={form.nationality} onValueChange={(v) => setForm((p) => ({ ...p, nationality: v }))}>
@@ -476,6 +515,8 @@ function RegistrationForm({
                   <SelectContent>{["Pakistani", "Afghan", "Indian", "Other"].map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              )}
+              {fv("student", 6) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Religion</Label>
                 <Select value={form.religion} onValueChange={(v) => setForm((p) => ({ ...p, religion: v }))}>
@@ -483,6 +524,8 @@ function RegistrationForm({
                   <SelectContent>{RELIGIONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              )}
+              {fv("student", 7) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Blood Group</Label>
                 <Select value={form.bloodGroup} onValueChange={(v) => setForm((p) => ({ ...p, bloodGroup: v }))}>
@@ -490,11 +533,13 @@ function RegistrationForm({
                   <SelectContent>{BLOOD_GROUPS.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              )}
             </div>
           </div>
           <div>
             <p className="text-xs font-semibold text-indigo-700 uppercase tracking-wide mb-3 border-l-2 border-indigo-400 pl-2">Contact Information</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {fv("address", 0) && (
               <div className="space-y-1 sm:col-span-3">
                 <Label className="text-xs text-muted-foreground">Home Address</Label>
                 <div className="relative">
@@ -502,14 +547,19 @@ function RegistrationForm({
                   <Input placeholder="Street / House no / Area" value={form.homeAddress} onChange={f("homeAddress")} className="pl-7" />
                 </div>
               </div>
+              )}
+              {fv("address", 1) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">City</Label>
                 <Input placeholder="City" value={form.city} onChange={f("city")} />
               </div>
+              )}
+              {fv("address", 2) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Postal Code</Label>
                 <Input placeholder="Postal Code" value={form.postalCode} onChange={f("postalCode")} />
               </div>
+              )}
             </div>
           </div>
         </div>
@@ -526,26 +576,37 @@ function RegistrationForm({
           <div>
             <p className="text-xs font-semibold text-orange-600 uppercase tracking-wide mb-3 border-l-2 border-orange-400 pl-2">Father Information</p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              {fv("father", 0) && (
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs text-muted-foreground">Father Name <span className="text-red-500">*</span></Label>
                 <div className="relative"><User size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Father full name" value={form.fatherName} onChange={f("fatherName")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("father", 1) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">CNIC No <span className="text-red-500">*</span></Label>
                 <div className="relative"><CreditCard size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="xxxxx-xxxxxxx-x" value={form.fatherCnic} onChange={f("fatherCnic")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("father", 2) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Mobile No</Label>
                 <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="03xx-xxxxxxx" value={form.fatherMobile} onChange={f("fatherMobile")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("father", 3) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">WhatsApp No</Label>
                 <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="WhatsApp number" value={form.fatherWhatsapp} onChange={f("fatherWhatsapp")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("father", 4) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Email</Label>
                 <Input type="email" placeholder="father@email.com" value={form.fatherEmail} onChange={f("fatherEmail")} />
               </div>
+              )}
+              {fv("father", 5) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Occupation</Label>
                 <Select value={form.fatherOccupation} onValueChange={(v) => setForm((p) => ({ ...p, fatherOccupation: v }))}>
@@ -553,50 +614,68 @@ function RegistrationForm({
                   <SelectContent>{OCCUPATIONS.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              )}
+              {fv("father", 6) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Organization / Business</Label>
                 <div className="relative"><Building2 size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Company / Business name" value={form.fatherOrganization} onChange={f("fatherOrganization")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("father", 7) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Monthly Income</Label>
                 <div className="relative"><Banknote size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="e.g. 50000" value={form.fatherIncome} onChange={f("fatherIncome")} className="pl-7" /></div>
               </div>
+              )}
             </div>
           </div>
           {/* Mother */}
           <div>
             <p className="text-xs font-semibold text-orange-600 uppercase tracking-wide mb-3 border-l-2 border-orange-400 pl-2">Mother Information</p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              {fv("mother", 0) && (
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs text-muted-foreground">Mother Name</Label>
                 <div className="relative"><User size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Mother full name" value={form.motherName} onChange={f("motherName")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("mother", 1) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">CNIC No</Label>
                 <div className="relative"><CreditCard size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="xxxxx-xxxxxxx-x" value={form.motherCnic} onChange={f("motherCnic")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("mother", 2) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Mobile No</Label>
                 <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="03xx-xxxxxxx" value={form.motherMobile} onChange={f("motherMobile")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("mother", 3) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">WhatsApp No</Label>
                 <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="WhatsApp number" value={form.motherWhatsapp} onChange={f("motherWhatsapp")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("mother", 4) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Occupation</Label>
                 <div className="relative"><Briefcase size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="e.g. Teacher, Homemaker" value={form.motherOccupation} onChange={f("motherOccupation")} className="pl-7" /></div>
               </div>
+              )}
             </div>
           </div>
           {/* Guardian */}
           <div>
             <p className="text-xs font-semibold text-orange-600 uppercase tracking-wide mb-3 border-l-2 border-orange-400 pl-2">Guardian Information <span className="font-normal normal-case text-muted-foreground">(If Applicable)</span></p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              {fv("guardian", 0) && (
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs text-muted-foreground">Guardian Name</Label>
                 <div className="relative"><User size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Guardian full name" value={form.guardianName} onChange={f("guardianName")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("guardian", 1) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Relationship</Label>
                 <Select value={form.guardianRelation} onValueChange={(v) => setForm((p) => ({ ...p, guardianRelation: v }))}>
@@ -604,42 +683,57 @@ function RegistrationForm({
                   <SelectContent>{RELATION_OPTIONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              )}
+              {fv("guardian", 2) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">CNIC No</Label>
                 <div className="relative"><CreditCard size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="xxxxx-xxxxxxx-x" value={form.guardianCnic} onChange={f("guardianCnic")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("guardian", 3) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Mobile No</Label>
                 <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="03xx-xxxxxxx" value={form.guardianMobile} onChange={f("guardianMobile")} className="pl-7" /></div>
               </div>
+              )}
             </div>
           </div>
         </div>
       </div>
 
       {/* ── 4. Academic Information ── */}
+      {secVis("prevschool", 6) && (
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="bg-purple-600 px-5 py-2.5 flex items-center gap-2">
           <BookOpen size={14} className="text-white" />
           <span className="text-white font-semibold text-sm uppercase tracking-wide">Academic Information</span>
         </div>
         <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {fv("prevschool", 0) && (
           <div className="space-y-1 sm:col-span-2">
             <Label className="text-xs text-muted-foreground">Previous School Name</Label>
             <div className="relative"><GraduationCap size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Previous school name" value={form.prevSchool} onChange={f("prevSchool")} className="pl-7" /></div>
           </div>
+          )}
+          {fv("prevschool", 1) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Previous Class</Label>
             <div className="relative"><Hash size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="e.g. Grade 5" value={form.prevClass} onChange={f("prevClass")} className="pl-7" /></div>
           </div>
+          )}
+          {fv("prevschool", 2) && (
           <div className="space-y-1 sm:col-span-3">
             <Label className="text-xs text-muted-foreground">Previous School Address</Label>
             <div className="relative"><MapPin size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Full address of previous school" value={form.prevSchoolAddress} onChange={f("prevSchoolAddress")} className="pl-7" /></div>
           </div>
+          )}
+          {fv("prevschool", 3) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Last Examination Result</Label>
             <div className="relative"><FileText size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="e.g. A+, 85%" value={form.lastResult} onChange={f("lastResult")} className="pl-7" /></div>
           </div>
+          )}
+          {fv("prevschool", 4) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Medium of Instruction</Label>
             <Select value={form.mediumOfInstruction} onValueChange={(v) => setForm((p) => ({ ...p, mediumOfInstruction: v }))}>
@@ -647,70 +741,95 @@ function RegistrationForm({
               <SelectContent>{MEDIUMS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          )}
+          {fv("prevschool", 5) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Reason for Leaving</Label>
             <Input placeholder="Reason" value={form.reasonLeaving} onChange={f("reasonLeaving")} />
           </div>
+          )}
         </div>
       </div>
+      )}
 
       {/* ── 5. Transport Information ── */}
+      {secVis("transport", 3) && (
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="bg-cyan-600 px-5 py-2.5 flex items-center gap-2">
           <Truck size={14} className="text-white" />
           <span className="text-white font-semibold text-sm uppercase tracking-wide">Transport Information</span>
         </div>
         <div className="p-5">
+          {fv("transport", 0) && (
           <label className="flex items-center gap-2 text-sm mb-4 cursor-pointer">
             <Checkbox checked={form.transportRequired} onCheckedChange={(v) => setForm((p) => ({ ...p, transportRequired: !!v }))} />
             <span className="font-medium">Transport Required</span>
           </label>
+          )}
           {form.transportRequired && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {fv("transport", 1) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Pickup Location</Label>
                 <div className="relative"><MapPin size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Pickup address" value={form.pickupLocation} onChange={f("pickupLocation")} className="pl-7" /></div>
               </div>
+              )}
+              {fv("transport", 2) && (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Drop Location</Label>
                 <div className="relative"><MapPin size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Drop address" value={form.dropLocation} onChange={f("dropLocation")} className="pl-7" /></div>
               </div>
+              )}
             </div>
           )}
         </div>
       </div>
+      )}
 
       {/* ── 6. Medical Information ── */}
+      {(secVis("medical", 3) || secVis("emergency", 2)) && (
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="bg-rose-600 px-5 py-2.5 flex items-center gap-2">
           <Heart size={14} className="text-white" />
           <span className="text-white font-semibold text-sm uppercase tracking-wide">Medical Information</span>
         </div>
         <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {fv("medical", 0) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Any Medical Condition</Label>
             <Input placeholder="e.g. Asthma, Diabetes" value={form.medicalCondition} onChange={f("medicalCondition")} />
           </div>
+          )}
+          {fv("medical", 1) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Allergies</Label>
             <Input placeholder="e.g. Penicillin, Peanuts" value={form.allergies} onChange={f("allergies")} />
           </div>
+          )}
+          {fv("medical", 2) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Physical Disability (if any)</Label>
             <Input placeholder="Description" value={form.physicalDisability} onChange={f("physicalDisability")} />
           </div>
+          )}
+          {fv("emergency", 0) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Emergency Contact Name</Label>
             <div className="relative"><User size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="Contact person name" value={form.emergencyContactName} onChange={f("emergencyContactName")} className="pl-7" /></div>
           </div>
+          )}
+          {fv("emergency", 1) && (
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Emergency Contact Number</Label>
             <div className="relative"><Phone size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" /><Input placeholder="03xx-xxxxxxx" value={form.emergencyContactNumber} onChange={f("emergencyContactNumber")} className="pl-7" /></div>
           </div>
+          )}
         </div>
       </div>
+      )}
 
       {/* ── 7. Sibling Information ── */}
+      {secVis("siblings", 3) && (
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="bg-blue-600 px-5 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -727,9 +846,9 @@ function RegistrationForm({
             <thead>
               <tr className="bg-gray-50">
                 <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border w-8">#</th>
-                <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border">Student Name</th>
-                <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border">Class</th>
-                <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border">Campus</th>
+                {fv("siblings", 0) && <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border">Student Name</th>}
+                {fv("siblings", 1) && <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border">Class</th>}
+                {fv("siblings", 2) && <th className="text-left text-xs text-muted-foreground font-medium px-3 py-2 border">Campus</th>}
                 <th className="border w-8"></th>
               </tr>
             </thead>
@@ -737,9 +856,9 @@ function RegistrationForm({
               {siblings.map((row, i) => (
                 <tr key={i}>
                   <td className="px-3 py-1.5 border text-muted-foreground text-xs text-center">{i + 1}</td>
-                  <td className="px-2 py-1.5 border"><Input className="h-7 text-sm" placeholder="Sibling name" value={row.name} onChange={(e) => setSiblings((s) => s.map((r, j) => j === i ? { ...r, name: e.target.value } : r))} /></td>
-                  <td className="px-2 py-1.5 border"><Input className="h-7 text-sm" placeholder="Class" value={row.cls} onChange={(e) => setSiblings((s) => s.map((r, j) => j === i ? { ...r, cls: e.target.value } : r))} /></td>
-                  <td className="px-2 py-1.5 border"><Input className="h-7 text-sm" placeholder="Campus" value={row.campus} onChange={(e) => setSiblings((s) => s.map((r, j) => j === i ? { ...r, campus: e.target.value } : r))} /></td>
+                  {fv("siblings", 0) && <td className="px-2 py-1.5 border"><Input className="h-7 text-sm" placeholder="Sibling name" value={row.name} onChange={(e) => setSiblings((s) => s.map((r, j) => j === i ? { ...r, name: e.target.value } : r))} /></td>}
+                  {fv("siblings", 1) && <td className="px-2 py-1.5 border"><Input className="h-7 text-sm" placeholder="Class" value={row.cls} onChange={(e) => setSiblings((s) => s.map((r, j) => j === i ? { ...r, cls: e.target.value } : r))} /></td>}
+                  {fv("siblings", 2) && <td className="px-2 py-1.5 border"><Input className="h-7 text-sm" placeholder="Campus" value={row.campus} onChange={(e) => setSiblings((s) => s.map((r, j) => j === i ? { ...r, campus: e.target.value } : r))} /></td>}
                   <td className="px-2 py-1.5 border text-center">
                     {siblings.length > 1 && (
                       <button type="button" onClick={() => setSiblings((s) => s.filter((_, j) => j !== i))} className="text-red-400 hover:text-red-600"><X size={13} /></button>
@@ -751,8 +870,10 @@ function RegistrationForm({
           </table>
         </div>
       </div>
+      )}
 
       {/* ── 8. Fee Information ── */}
+      {secVis("fees", 6) && (
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="bg-green-600 px-5 py-2.5 flex items-center gap-2">
           <Banknote size={14} className="text-white" />
@@ -760,13 +881,13 @@ function RegistrationForm({
         </div>
         <div className="p-5 grid grid-cols-2 sm:grid-cols-3 gap-4">
           {([
-            ["regFee",       "Registration Fee"],
-            ["admissionFee", "Admission Fee"],
-            ["securityFee",  "Security Fee"],
-            ["tuitionFee",   "Tuition Fee"],
-            ["otherCharges", "Other Charges"],
-            ["scholarship",  "Scholarship / Discount"],
-          ] as const).map(([key, label]) => (
+            ["regFee",       "Registration Fee",      0],
+            ["admissionFee", "Admission Fee",          1],
+            ["securityFee",  "Security Fee",           2],
+            ["tuitionFee",   "Tuition Fee",            3],
+            ["otherCharges", "Other Charges",          4],
+            ["scholarship",  "Scholarship / Discount", 5],
+          ] as const).map(([key, label, idx]) => fv("fees", idx) ? (
             <div key={key} className="space-y-1">
               <Label className="text-xs text-muted-foreground">{label}</Label>
               <div className="relative">
@@ -774,11 +895,13 @@ function RegistrationForm({
                 <Input type="number" min="0" placeholder="0" value={form[key]} onChange={f(key)} className="pl-7" />
               </div>
             </div>
-          ))}
+          ) : null)}
         </div>
       </div>
+      )}
 
       {/* ── 9. Required Documents ── */}
+      {secVis("documents", 8) && (
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="bg-slate-600 px-5 py-2.5 flex items-center gap-2">
           <FileText size={14} className="text-white" />
@@ -786,22 +909,23 @@ function RegistrationForm({
         </div>
         <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
           {([
-            ["studentBForm",  "Student B-Form Copy"],
-            ["fatherCnicDoc", "Father CNIC Copy"],
-            ["motherCnicDoc", "Mother CNIC Copy"],
-            ["birthCert",     "Birth Certificate"],
-            ["schoolLeaving", "School Leaving Certificate"],
-            ["resultCard",    "Previous Result Card"],
-            ["photos",        "Passport Size Photographs"],
-            ["medicalRecord", "Medical Record (If Applicable)"],
-          ] as const).map(([key, label]) => (
+            ["studentBForm",  "Student B-Form Copy",              0],
+            ["fatherCnicDoc", "Father CNIC Copy",                 1],
+            ["motherCnicDoc", "Mother CNIC Copy",                 2],
+            ["birthCert",     "Birth Certificate",                3],
+            ["schoolLeaving", "School Leaving Certificate",       4],
+            ["resultCard",    "Previous Result Card",             5],
+            ["photos",        "Passport Size Photographs",        6],
+            ["medicalRecord", "Medical Record (If Applicable)",   7],
+          ] as const).map(([key, label, idx]) => fv("documents", idx) ? (
             <label key={key} className="flex items-center gap-2 cursor-pointer text-sm text-gray-700 hover:text-gray-900">
               <Checkbox checked={docs[key]} onCheckedChange={(v) => setDocs((d) => ({ ...d, [key]: !!v }))} />
               {label}
             </label>
-          ))}
+          ) : null)}
         </div>
       </div>
+      )}
 
       {/* ── Actions ── */}
       <div className="flex justify-end gap-3 pt-1 pb-4">
