@@ -226,7 +226,7 @@ export default function MarksPage() {
           <p className="text-sm text-muted-foreground">Create tests and enter student marks</p>
         </div>
         <Button size="sm" onClick={() => setShowForm(true)} className="bg-[#1e3a5f] hover:bg-[#1e3a5f]/90 text-xs h-8">
-          <Plus size={13} className="mr-1" /> New Test
+          <Plus size={13} className="mr-1" /> Add new Term
         </Button>
       </div>
 
