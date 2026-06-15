@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   useListExams, getListExamsQueryKey,
@@ -17,6 +17,7 @@ import {
   useListSubjects, getListSubjectsQueryKey,
   useListTerms, getListTermsQueryKey,
   useCreateTerm,
+  useGetSchoolSummary, getGetSchoolSummaryQueryKey,
   type Exam,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -34,6 +35,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import {
   LayoutDashboard, ClipboardList, BookOpen, FileText, BarChart2, Award, Settings2,
@@ -881,32 +883,82 @@ function ResultsTab() {
   const { data: results, isLoading } = useGetExamClassResults(examId, {
     query: { enabled: !!examId, queryKey: getGetExamClassResultsQueryKey(examId) },
   });
+  const { data: schoolSummary } = useGetSchoolSummary({ query: { queryKey: getGetSchoolSummaryQueryKey() } });
 
-  const handlePrint = () => {
+  const PRINT_COLS = [
+    { key: "no",      label: "#" },
+    { key: "rank",    label: "Rank" },
+    { key: "marks",   label: "Marks" },
+    { key: "pct",     label: "%" },
+    { key: "grade",   label: "Grade" },
+    { key: "result",  label: "Result" },
+    { key: "remarks", label: "Remarks" },
+  ] as const;
+  type PrintColKey = (typeof PRINT_COLS)[number]["key"];
+  const [printCols, setPrintCols] = useState<Set<PrintColKey>>(
+    new Set(["no", "rank", "marks", "pct", "grade", "result", "remarks"])
+  );
+  const [showPrintDialog, setShowPrintDialog] = useState(false);
+
+  const togglePrintCol = (key: PrintColKey) =>
+    setPrintCols(prev => { const s = new Set(prev); s.has(key) ? s.delete(key) : s.add(key); return s; });
+
+  const doPrint = () => {
     if (!results) return;
-    const rows = (results.entries as any[]).map((e: any, i: number) => `
-      <tr>
-        <td>${i + 1}</td><td>${e.rank ?? "—"}</td><td>${e.studentName}</td>
-        <td>${e.isAbsent ? "Absent" : (e.totalMarks ?? "—")}</td>
-        <td>${results.maxMarks}</td>
-        <td>${e.isAbsent ? "—" : (e.percentage != null ? e.percentage + "%" : "—")}</td>
-        <td>${e.grade ?? "—"}</td>
-        <td>${e.gpa ?? "—"}</td>
-        <td style="color:${e.isAbsent ? "#888" : e.isPass ? "green" : "red"}">${e.isAbsent ? "Absent" : e.isPass ? "Pass" : "Fail"}</td>
-      </tr>`).join("");
+    const has = (k: PrintColKey) => printCols.has(k);
+    const headerCells = [
+      "<th>Student</th>",
+      has("no")      ? "<th>#</th>" : "",
+      has("rank")    ? "<th>Rank</th>" : "",
+      has("marks")   ? `<th>Marks / ${results.maxMarks}</th>` : "",
+      has("pct")     ? "<th>%</th>" : "",
+      has("grade")   ? "<th>Grade</th>" : "",
+      has("result")  ? "<th>Result</th>" : "",
+      has("remarks") ? "<th>Remarks</th>" : "",
+    ].join("");
+    const rows = (results.entries as any[]).map((e: any, i: number) => {
+      const cells = [
+        `<td>${e.studentName}</td>`,
+        has("no")      ? `<td>${i + 1}</td>` : "",
+        has("rank")    ? `<td>${e.rank ?? "—"}</td>` : "",
+        has("marks")   ? `<td>${e.isAbsent ? "Absent" : (e.totalMarks ?? "—")}</td>` : "",
+        has("pct")     ? `<td>${e.isAbsent ? "—" : (e.percentage != null ? e.percentage + "%" : "—")}</td>` : "",
+        has("grade")   ? `<td>${e.grade ?? "—"}</td>` : "",
+        has("result")  ? `<td style="color:${e.isAbsent ? "#888" : e.isPass ? "green" : "red"}">${e.isAbsent ? "Absent" : e.isPass ? "Pass" : "Fail"}</td>` : "",
+        has("remarks") ? `<td>${e.teacherRemarks ?? "—"}</td>` : "",
+      ].join("");
+      return `<tr>${cells}</tr>`;
+    }).join("");
+    const schoolName = (schoolSummary as any)?.name ?? "";
+    const schoolAddr = (schoolSummary as any)?.address ?? "";
     const w = window.open("", "_blank");
     if (!w) return;
     w.document.write(`<html><head><title>Results — ${results.examName}</title><style>
-      body{font-family:Arial;padding:20px;font-size:12px}h2{margin-bottom:4px}p{margin:2px 0;color:#555}
-      table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f0f0f0}
+      body{font-family:Arial;padding:20px;font-size:12px}
+      .school-header{text-align:center;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:12px}
+      .school-header h1{margin:0 0 2px;font-size:18px}
+      .school-header p{margin:0;color:#555;font-size:11px}
+      h2{margin:10px 0 4px;font-size:14px}
+      .meta{margin:2px 0;color:#555;font-size:11px}
+      .stats{display:flex;gap:20px;margin:8px 0;font-size:11px;color:#555}
+      table{width:100%;border-collapse:collapse;margin-top:12px}
+      th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}
+      th{background:#f0f0f0;font-weight:600}
     </style></head><body>
+      ${schoolName ? `<div class="school-header"><h1>${schoolName}</h1>${schoolAddr ? `<p>${schoolAddr}</p>` : ""}</div>` : ""}
       <h2>${results.examName}</h2>
-      <p>Class: ${results.className ?? "—"} &nbsp;|&nbsp; Max: ${results.maxMarks} &nbsp;|&nbsp; Passing: ${results.passingMarks} &nbsp;|&nbsp; Pass Rate: ${results.passRate ?? "—"}% &nbsp;|&nbsp; Avg: ${results.classAvgPercent ?? "—"}%</p>
-      <table><thead><tr><th>#</th><th>Rank</th><th>Student</th><th>Marks</th><th>Max</th><th>%</th><th>Grade</th><th>GPA</th><th>Result</th></tr></thead>
-      <tbody>${rows}</tbody></table>
+      <p class="meta">Class: ${results.className ?? "—"}</p>
+      <div class="stats">
+        <span>Max Marks: <b>${results.maxMarks}</b></span>
+        <span>Passing: <b>${(results as any).passingMarks ?? "—"}</b></span>
+        <span>Pass Rate: <b>${(results as any).passRate ?? "—"}%</b></span>
+        <span>Class Avg: <b>${(results as any).classAvgPercent ?? "—"}%</b></span>
+      </div>
+      <table><thead><tr>${headerCells}</tr></thead><tbody>${rows}</tbody></table>
     </body></html>`);
     w.document.close();
     w.print();
+    setShowPrintDialog(false);
   };
 
   const statsCards = results
@@ -963,7 +1015,7 @@ function ResultsTab() {
           </Select>
         </div>
         {results && (
-          <Button variant="outline" size="sm" onClick={handlePrint}>
+          <Button variant="outline" size="sm" onClick={() => setShowPrintDialog(true)}>
             <Printer className="h-4 w-4 mr-1" />Print
           </Button>
         )}
@@ -1009,7 +1061,6 @@ function ResultsTab() {
                   <TableHead>Marks</TableHead>
                   <TableHead>%</TableHead>
                   <TableHead>Grade</TableHead>
-                  <TableHead>GPA</TableHead>
                   <TableHead>Result</TableHead>
                   <TableHead>Remarks</TableHead>
                 </TableRow>
@@ -1032,7 +1083,6 @@ function ResultsTab() {
                     </TableCell>
                     <TableCell>{e.isAbsent ? "—" : (e.percentage != null ? `${e.percentage}%` : "—")}</TableCell>
                     <TableCell><span className="font-semibold">{e.grade ?? "—"}</span></TableCell>
-                    <TableCell>{e.gpa ?? "—"}</TableCell>
                     <TableCell>
                       {e.isAbsent
                         ? <span className="text-muted-foreground text-xs">Absent</span>
@@ -1053,6 +1103,33 @@ function ResultsTab() {
           <p>Select an exam to view results</p>
         </div>
       )}
+
+      {/* Print column filter dialog */}
+      <Dialog open={showPrintDialog} onOpenChange={setShowPrintDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Printer className="h-4 w-4" />Print Options</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">Choose which columns to include in the printed report:</p>
+            <div className="grid grid-cols-2 gap-2">
+              {PRINT_COLS.map(col => (
+                <label key={col.key} className="flex items-center gap-2 cursor-pointer text-sm select-none">
+                  <Checkbox
+                    checked={printCols.has(col.key)}
+                    onCheckedChange={() => togglePrintCol(col.key)}
+                  />
+                  {col.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setShowPrintDialog(false)}>Cancel</Button>
+            <Button size="sm" onClick={doPrint}><Printer className="h-4 w-4 mr-1" />Print Now</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
