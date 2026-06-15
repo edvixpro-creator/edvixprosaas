@@ -37,10 +37,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   LayoutDashboard, ClipboardList, BookOpen, FileText, BarChart2, Award, Settings2,
   Plus, Edit2, Pencil, Trash2, Printer, Sparkles, RefreshCw, Users,
-  GraduationCap, Calendar, CheckCircle, XCircle, AlertCircle,
+  GraduationCap, Calendar, CheckCircle, XCircle, AlertCircle, ChevronDown, Check,
 } from "lucide-react";
 
 const TEST_TYPES = [
@@ -104,6 +105,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const [name,           setName]           = useState(exam?.name ?? "");
   const [examType,       setExamType]       = useState(exam?.examType ?? "");
   const [classId,        setClassId]        = useState(exam?.classId ?? "");
+  const [classIds,       setClassIds]       = useState<string[]>(exam?.classId ? [exam.classId] : []);
   const [subjectId,      setSubjectId]      = useState(exam?.subjectId ?? "");
   const [termId,         setTermId]         = useState(exam?.termId ?? "");
   const [maxMarks,       setMaxMarks]       = useState(String(exam?.maxMarks ?? 100));
@@ -156,6 +158,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
     setVenue(exam?.venue ?? "");
     setDuration(String(exam?.duration ?? ""));
     setDescription(exam?.description ?? "");
+    setClassIds(exam?.classId ? [exam.classId] : []);
     setStartDate(toDateStr((exam as any)?.startDate));
     setEndDate(toDateStr((exam as any)?.endDate));
     setResultDate(toDateStr((exam as any)?.resultDate));
@@ -166,11 +169,11 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
     if (!name.trim()) { toast({ title: "Name is required", variant: "destructive" }); return; }
     if (category === "test" && !startDate) { toast({ title: "Start Date is required", variant: "destructive" }); return; }
     if (category === "test" && !endDate)   { toast({ title: "End Date is required", variant: "destructive" }); return; }
-    const body = {
+
+    const baseBody = {
       name: name.trim(),
       category,
       examType: examType || null,
-      classId: classId || null,
       subjectId: subjectId || null,
       termId: termId || null,
       maxMarks: Number(maxMarks),
@@ -185,11 +188,25 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
       resultDate: resultDate || null,
       finalWeightage: finalWeightage ? Number(finalWeightage) : null,
     } as any;
+
     if (exam) {
-      updateExam.mutate({ examId: exam.id, data: body });
-    } else {
-      createExam.mutate({ data: body });
+      updateExam.mutate({ examId: exam.id, data: { ...baseBody, classId: classIds[0] ?? null } });
+      return;
     }
+
+    // For new tests: create one exam per selected class (or one with no class if none selected)
+    if (category === "test" && classIds.length > 1) {
+      const creates = classIds.map(cid => createExam.mutateAsync({ data: { ...baseBody, classId: cid } }));
+      Promise.all(creates).then(() => {
+        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
+        onClose();
+        toast({ title: `${classIds.length} exams created` });
+      }).catch(() => toast({ title: "Some exams failed to create", variant: "destructive" }));
+      return;
+    }
+
+    createExam.mutate({ data: { ...baseBody, classId: classIds[0] ?? null } });
   };
 
   const isPending = createExam.isPending || updateExam.isPending;
@@ -203,17 +220,61 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
             <DialogTitle>{exam ? "Edit" : "New"} Test</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            {/* Row 1: Class (wide) + Passing % */}
+            {/* Row 1: Class multi-select + Passing % */}
             <div className="grid grid-cols-[1fr_180px] gap-3">
               <div className="space-y-1">
-                <Label className="text-sm text-muted-foreground">Class <span className="text-xs">(leave blank for all classes)</span></Label>
-                <Select value={classId || "_none_"} onValueChange={v => setClassId(v === "_none_" ? "" : v)}>
-                  <SelectTrigger className="h-10"><SelectValue placeholder="" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="_none_">— All Classes —</SelectItem>
-                    {classes?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Label className="text-sm text-muted-foreground">
+                  Class <span className="text-xs">(leave blank for all classes)</span>
+                </Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="w-full h-10 flex items-center justify-between rounded-md border border-input bg-background px-3 text-sm text-left hover:bg-accent/50 transition-colors"
+                    >
+                      <span className={classIds.length === 0 ? "text-muted-foreground" : ""}>
+                        {classIds.length === 0
+                          ? "— All Classes —"
+                          : classIds.length === 1
+                            ? (classes?.find(c => c.id === classIds[0])?.name ?? "1 class")
+                            : `${classIds.length} classes selected`}
+                      </span>
+                      <ChevronDown size={14} className="text-muted-foreground shrink-0" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-72 p-2 max-h-64 overflow-y-auto" align="start">
+                    {/* Clear all */}
+                    {classIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setClassIds([])}
+                        className="w-full text-xs text-muted-foreground hover:text-foreground text-left px-2 py-1.5 rounded hover:bg-accent mb-1"
+                      >
+                        Clear selection
+                      </button>
+                    )}
+                    {classes?.map(c => {
+                      const checked = classIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setClassIds(prev =>
+                              checked ? prev.filter(id => id !== c.id) : [...prev, c.id]
+                            )
+                          }
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm hover:bg-accent text-left"
+                        >
+                          <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${checked ? "bg-primary border-primary" : "border-input"}`}>
+                            {checked && <Check size={11} className="text-primary-foreground" strokeWidth={3} />}
+                          </div>
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                  </PopoverContent>
+                </Popover>
               </div>
               <div className="space-y-1">
                 <Label className="text-sm text-muted-foreground">Passing %</Label>
