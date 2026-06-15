@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, lazy, Suspense } from "react";
 import { StudentAvatar } from "./student-avatar";
 import * as XLSX from "xlsx";
 import {
@@ -44,6 +44,12 @@ import { useLocation } from "wouter";
 import { toStudentInput } from "./student-status";
 import { RemarkBadge } from "@/components/remark-badge";
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   Users,
   Pencil,
   MessageSquare,
@@ -58,7 +64,10 @@ import {
   X,
   Save,
   RotateCcw,
+  BarChart2,
 } from "lucide-react";
+
+const StudentAnalysisPage = lazy(() => import("../performance/student-analysis"));
 
 const GENDER_OPTIONS = ["Male", "Female", "Other"];
 
@@ -236,6 +245,7 @@ export default function ActiveStudentsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [listOpen, setListOpen] = useState(false);
   const [editStudent, setEditStudent] = useState<Student | null>(null);
+  const [perfStudentId, setPerfStudentId] = useState<string | null>(null);
 
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkField, setBulkField] = useState("studentName");
@@ -582,6 +592,15 @@ export default function ActiveStudentsPage() {
                       <TableCell>{student.guardianName ?? "-"}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-purple-500 hover:text-purple-700 hover:bg-purple-50"
+                            title="Performance Analysis"
+                            onClick={() => setPerfStudentId(student.id)}
+                          >
+                            <BarChart2 size={14} />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1163,6 +1182,13 @@ export default function ActiveStudentsPage() {
                         <Mail size={13} />
                       </button>
                       <button
+                        onClick={() => setPerfStudentId(student.id)}
+                        className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-purple-600 hover:bg-purple-50 transition-all"
+                        title="Performance Analysis"
+                      >
+                        <BarChart2 size={13} />
+                      </button>
+                      <button
                         onClick={() => setEditStudent(student)}
                         className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 transition-all"
                         title="Edit student"
@@ -1219,6 +1245,23 @@ export default function ActiveStudentsPage() {
           </Table>
         </div>
       ))}
+
+      {/* Performance Analysis Sheet */}
+      <Sheet open={!!perfStudentId} onOpenChange={open => { if (!open) setPerfStudentId(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-3xl overflow-y-auto p-0">
+          <SheetHeader className="px-6 pt-5 pb-3 border-b">
+            <SheetTitle className="flex items-center gap-2 text-base">
+              <BarChart2 size={16} className="text-purple-600" />
+              Student Performance Analysis
+            </SheetTitle>
+          </SheetHeader>
+          <div className="p-4">
+            <Suspense fallback={<div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading…</div>}>
+              {perfStudentId && <StudentAnalysisPage initialStudentId={perfStudentId} />}
+            </Suspense>
+          </div>
+        </SheetContent>
+      </Sheet>
 
     </div>
   );
