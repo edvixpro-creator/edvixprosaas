@@ -738,7 +738,13 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
                 return (
                   <TableRow key={e.id} className="border-b border-slate-100 hover:bg-slate-50/60">
                     <TableCell className="text-sm text-slate-600 w-10">{idx + 1}</TableCell>
-                    <TableCell className="text-sm font-medium">{e.className || "ALL"}</TableCell>
+                    <TableCell className="text-sm font-medium">
+                      {e.className
+                        ? e.className
+                        : (classes && classes.length > 0)
+                          ? classes.map(c => c.name).join(", ")
+                          : "ALL"}
+                    </TableCell>
                     <TableCell>
                       <button
                         onClick={() => { setEditExam(e); setFormOpen(true); }}
