@@ -189,6 +189,19 @@ export default function MarksPage() {
 
   function handleSaveMarks() {
     if (!selectedTestId || !resultData) return;
+    const exceeded = resultData.entries.filter(e => {
+      if (localAbsent[e.studentId]) return false;
+      const v = parseFloat(localMarks[e.studentId] ?? "");
+      return !isNaN(v) && v > resultData.test.maxMarks;
+    });
+    if (exceeded.length > 0) {
+      toast({
+        title: "Marks exceed maximum",
+        description: `${exceeded.map(e => e.studentName).join(", ")} ${exceeded.length === 1 ? "has" : "have"} marks above the maximum of ${resultData.test.maxMarks}. Please correct before saving.`,
+        variant: "destructive",
+      });
+      return;
+    }
     const entries = resultData.entries.map(e => ({
       studentId: e.studentId,
       marks: localAbsent[e.studentId] ? null : (localMarks[e.studentId] !== undefined ? Number(localMarks[e.studentId]) || null : e.marks),
@@ -399,15 +412,29 @@ export default function MarksPage() {
                             <td className="px-4 py-2 font-medium text-gray-800">{e.studentName}</td>
                             <td className="px-4 py-2 text-xs text-gray-500">{e.admissionNo ?? "—"}</td>
                             <td className="px-4 py-2 text-center">
-                              <Input
-                                type="number"
-                                value={localMarks[e.studentId] !== undefined ? localMarks[e.studentId] : (e.marks != null ? String(e.marks) : "")}
-                                onChange={ev => setLocalMarks(prev => ({ ...prev, [e.studentId]: ev.target.value }))}
-                                disabled={absent}
-                                min={0} max={resultData.test.maxMarks}
-                                className="h-7 text-xs text-center w-20 mx-auto"
-                                placeholder="—"
-                              />
+                              {(() => {
+                                const val = localMarks[e.studentId] !== undefined ? localMarks[e.studentId] : (e.marks != null ? String(e.marks) : "");
+                                const num = parseFloat(val);
+                                const exceeded = !isNaN(num) && num > resultData.test.maxMarks;
+                                return (
+                                <Input
+                                  type="number"
+                                  value={val}
+                                  onChange={ev => {
+                                    const v = ev.target.value;
+                                    setLocalMarks(prev => ({ ...prev, [e.studentId]: v }));
+                                    const n = parseFloat(v);
+                                    if (!isNaN(n) && n > resultData.test.maxMarks) {
+                                      toast({ title: "Exceeds maximum marks", description: `Max is ${resultData.test.maxMarks}`, variant: "destructive" });
+                                    }
+                                  }}
+                                  disabled={absent}
+                                  min={0} max={resultData.test.maxMarks}
+                                  className={`h-7 text-xs text-center w-20 mx-auto ${exceeded ? "border-red-500 focus-visible:ring-red-400 bg-red-50" : ""}`}
+                                  placeholder="—"
+                                />
+                                );
+                              })()}
                             </td>
                             <td className="px-4 py-2 text-center">
                               <input

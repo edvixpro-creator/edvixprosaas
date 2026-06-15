@@ -613,7 +613,21 @@ function MarksEntryTab() {
   }, [roster]);
 
   const handleSave = () => {
-    if (!examId) return;
+    if (!examId || !selectedExam) return;
+    const exceeded = entries.filter(e => {
+      const local = localMarks[e.studentId];
+      if (local?.isAbsent) return false;
+      const v = parseFloat(local?.marks ?? "");
+      return !isNaN(v) && v > selectedExam.maxMarks;
+    });
+    if (exceeded.length > 0) {
+      toast({
+        title: "Marks exceed maximum",
+        description: `${exceeded.map(e => e.studentName).join(", ")} ${exceeded.length === 1 ? "has" : "have"} marks above the maximum of ${selectedExam.maxMarks}. Please correct before saving.`,
+        variant: "destructive",
+      });
+      return;
+    }
     saveGrades.mutate({
       data: {
         examId,
@@ -803,15 +817,29 @@ function MarksEntryTab() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <Input
-                          type="number"
-                          min={0}
-                          max={selectedExam?.maxMarks}
-                          value={local.isAbsent ? "" : local.marks}
-                          disabled={local.isAbsent}
-                          onChange={ev => setLocalMarks(p => ({ ...p, [e.studentId]: { ...p[e.studentId] ?? local, marks: ev.target.value } }))}
-                          className="h-8 w-24"
-                        />
+                        {(() => {
+                          const markVal = local.isAbsent ? "" : local.marks;
+                          const num = parseFloat(markVal ?? "");
+                          const exceeded = !isNaN(num) && selectedExam != null && num > selectedExam.maxMarks;
+                          return (
+                          <Input
+                            type="number"
+                            min={0}
+                            max={selectedExam?.maxMarks}
+                            value={markVal}
+                            disabled={local.isAbsent}
+                            onChange={ev => {
+                              const v = ev.target.value;
+                              setLocalMarks(p => ({ ...p, [e.studentId]: { ...p[e.studentId] ?? local, marks: v } }));
+                              const n = parseFloat(v);
+                              if (!isNaN(n) && selectedExam && n > selectedExam.maxMarks) {
+                                toast({ title: "Exceeds maximum marks", description: `Max is ${selectedExam.maxMarks}`, variant: "destructive" });
+                              }
+                            }}
+                            className={`h-8 w-24 ${exceeded ? "border-red-500 focus-visible:ring-red-400 bg-red-50" : ""}`}
+                          />
+                          );
+                        })()}
                       </TableCell>
                       <TableCell>
                         <Switch
