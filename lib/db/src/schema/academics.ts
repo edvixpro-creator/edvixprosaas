@@ -111,11 +111,11 @@ export const gradesTable = pgTable(
     schoolId: uuid("school_id").notNull(),
     examId: uuid("exam_id").notNull(),
     studentId: uuid("student_id").notNull(),
+    subjectId: uuid("subject_id"),
     marks: doublePrecision("marks"),
     isAbsent: boolean("is_absent").notNull().default(false),
     teacherRemarks: text("teacher_remarks"),
   },
-  (t) => [unique().on(t.examId, t.studentId)],
 );
 
 export const gradeConfigTable = pgTable(

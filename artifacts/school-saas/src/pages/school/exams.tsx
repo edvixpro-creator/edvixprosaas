@@ -961,6 +961,7 @@ function MarksEntryTab() {
   const { toast } = useToast();
   const [examId, setExamId] = useState("");
   const [loadedExamId, setLoadedExamId] = useState(""); // only set when Load is pressed
+  const [loadedSubjectId, setLoadedSubjectId] = useState(""); // subject locked at load time
   const [localMarks, setLocalMarks] = useState<Record<string, LocalEntry>>({});
   const [aiLoading, setAiLoading] = useState(false);
   const [customTotalMarks, setCustomTotalMarks] = useState<string>("");
@@ -998,8 +999,8 @@ function MarksEntryTab() {
     return true;
   }), [allExams, meFilterClass, meFilterSection, meFilterSubject]);
   const { data: roster, isLoading: rosterLoading } = useGetGradeRoster(
-    { examId: loadedExamId },
-    { query: { enabled: !!loadedExamId, queryKey: getGetGradeRosterQueryKey({ examId: loadedExamId }) } }
+    { examId: loadedExamId, ...(loadedSubjectId ? { subjectId: loadedSubjectId } : {}) },
+    { query: { enabled: !!loadedExamId, queryKey: [...getGetGradeRosterQueryKey({ examId: loadedExamId }), loadedSubjectId] } }
   );
   const saveGrades = useSaveGrades({
     mutation: {
@@ -1053,6 +1054,7 @@ function MarksEntryTab() {
     saveGrades.mutate({
       data: {
         examId: loadedExamId,
+        ...(loadedSubjectId ? { subjectId: loadedSubjectId } : {}),
         entries: entries.map(e => {
           const local = localMarks[e.studentId];
           return {
@@ -1122,6 +1124,7 @@ function MarksEntryTab() {
               setMeFilterSubject("");
               setExamId("");
               setLoadedExamId("");
+              setLoadedSubjectId("");
               setLocalMarks({});
               if (val) setSectionSelectOpen(true);
             }}>
@@ -1150,6 +1153,7 @@ function MarksEntryTab() {
                 setMeFilterSection(v === "_all_" ? "" : v);
                 setExamId("");
                 setLoadedExamId("");
+                setLoadedSubjectId("");
                 setLocalMarks({});
               }}
             >
@@ -1172,6 +1176,7 @@ function MarksEntryTab() {
               setMeFilterSubject(v === "_all_" ? "" : v);
               setExamId("");
               setLoadedExamId("");
+              setLoadedSubjectId("");
               setLocalMarks({});
             }}>
               <SelectTrigger className="h-10">
@@ -1189,7 +1194,7 @@ function MarksEntryTab() {
           {/* Select Exam */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-gray-600">Exam</label>
-            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLoadedExamId(""); setLocalMarks({}); }}>
+            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLoadedExamId(""); setLoadedSubjectId(""); setLocalMarks({}); }}>
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Select Exam" />
               </SelectTrigger>
@@ -1213,7 +1218,7 @@ function MarksEntryTab() {
         {/* Load button */}
         <div className="px-5 pb-4 flex items-center gap-3">
           <Button
-            onClick={() => { if (examId) setLoadedExamId(examId); }}
+            onClick={() => { if (examId) { setLoadedExamId(examId); setLoadedSubjectId(meFilterSubject); } }}
             disabled={!examId}
             className="gap-2"
           >

@@ -1078,7 +1078,12 @@ router.get("/grades", async (req, res): Promise<void> => {
     : rosterMultiIds && rosterMultiIds.length > 0
       ? await db.select().from(studentsTable).where(inArray(studentsTable.classId, rosterMultiIds)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
       : [];
-  const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
+  const subjectFilter = q.data.subjectId ?? null;
+  const gradeRows = await db.select().from(gradesTable).where(
+    subjectFilter
+      ? and(eq(gradesTable.examId, exam.id), eq(gradesTable.subjectId!, subjectFilter))
+      : and(eq(gradesTable.examId, exam.id), sql`${gradesTable.subjectId} IS NULL`)
+  );
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
   // Look up section names from each student's own sectionId
   const studentSectionIds = [...new Set(students.map(s => (s as any).sectionId).filter(Boolean))] as string[];
@@ -1122,24 +1127,30 @@ router.post("/grades", async (req, res): Promise<void> => {
         .where(and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.classId, exam.classId)))
     : [];
   const validIds = new Set(examClassStudents.map(s => s.id));
+  const saveSubjectId = parsed.data.subjectId ?? null;
   for (const e of parsed.data.entries) {
     if (!validIds.has(e.studentId)) continue;
     await db.insert(gradesTable).values({
       schoolId: ctx.schoolId!,
       examId: exam.id,
       studentId: e.studentId,
+      subjectId: saveSubjectId,
       marks: e.marks ?? null,
       isAbsent: e.isAbsent ?? false,
       teacherRemarks: e.teacherRemarks ?? null,
     }).onConflictDoUpdate({
-      target: [gradesTable.examId, gradesTable.studentId],
+      target: sql`(exam_id, student_id, COALESCE(subject_id, '00000000-0000-0000-0000-000000000000'::uuid))`,
       set: { marks: e.marks ?? null, isAbsent: e.isAbsent ?? false, teacherRemarks: e.teacherRemarks ?? null },
-    });
+    } as any);
   }
   const students = exam.classId
     ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
     : [];
-  const gradeRows = await db.select().from(gradesTable).where(eq(gradesTable.examId, exam.id));
+  const gradeRows = await db.select().from(gradesTable).where(
+    saveSubjectId
+      ? and(eq(gradesTable.examId, exam.id), eq(gradesTable.subjectId!, saveSubjectId))
+      : and(eq(gradesTable.examId, exam.id), sql`${gradesTable.subjectId} IS NULL`)
+  );
   const byStudent = new Map(gradeRows.map(g => [g.studentId, g]));
   res.json(SaveGradesResponse.parse({
     exam,
