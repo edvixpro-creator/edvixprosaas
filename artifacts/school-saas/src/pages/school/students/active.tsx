@@ -37,8 +37,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
 import { toStudentInput } from "./student-status";
@@ -65,6 +76,7 @@ import {
   Save,
   RotateCcw,
   BarChart2,
+  Trash2,
 } from "lucide-react";
 
 const StudentAnalysisPage = lazy(() => import("../performance/student-analysis"));
@@ -246,6 +258,8 @@ export default function ActiveStudentsPage() {
   const [listOpen, setListOpen] = useState(false);
   const [editStudent, setEditStudent] = useState<Student | null>(null);
   const [perfStudentId, setPerfStudentId] = useState<string | null>(null);
+  const [deleteStudentId, setDeleteStudentId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkField, setBulkField] = useState("studentName");
@@ -412,6 +426,22 @@ export default function ActiveStudentsPage() {
     const next = new Set(selected);
     checked ? next.add(id) : next.delete(id);
     setSelected(next);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteStudentId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/students/${deleteStudentId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      queryClient.invalidateQueries({ queryKey: getListStudentsQueryKey({}) });
+      toast({ title: "Student deleted successfully." });
+      setDeleteStudentId(null);
+    } catch {
+      toast({ title: "Could not delete student", variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const changeStatus = (student: Student, status: string, label: string) => {
@@ -1229,6 +1259,14 @@ export default function ActiveStudentsPage() {
                             <Users size={14} className="mr-2 text-slate-400" />
                             Change Password
                           </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-red-600 focus:text-red-600"
+                            onClick={() => setDeleteStudentId(student.id)}
+                          >
+                            <Trash2 size={14} className="mr-2" />
+                            Delete Student
+                          </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
@@ -1263,6 +1301,28 @@ export default function ActiveStudentsPage() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Delete confirmation */}
+      <AlertDialog open={!!deleteStudentId} onOpenChange={(open) => { if (!open) setDeleteStudentId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Student?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the student and all their associated records. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={handleDelete}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </div>
   );
