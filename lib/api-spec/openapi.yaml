@@ -3575,6 +3575,7 @@ components:
         lastName: { type: string }
         email: { type: ["string", "null"] }
         admissionNo: { type: string }
+        classRollNo: { type: ["string", "null"] }
         classId: { type: ["string", "null"] }
         className: { type: ["string", "null"] }
         gender: { type: ["string", "null"] }
@@ -3595,6 +3596,7 @@ components:
         lastName: { type: string }
         email: { type: ["string", "null"] }
         admissionNo: { type: ["string", "null"] }
+        classRollNo: { type: ["string", "null"] }
         classId: { type: ["string", "null"] }
         gender: { type: ["string", "null"] }
         dateOfBirth: { type: ["string", "null"], format: date }

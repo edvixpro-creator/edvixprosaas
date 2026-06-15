@@ -15,6 +15,8 @@ export interface Student {
   email?: string | null;
   admissionNo: string;
   /** @nullable */
+  classRollNo?: string | null;
+  /** @nullable */
   classId?: string | null;
   /** @nullable */
   className?: string | null;

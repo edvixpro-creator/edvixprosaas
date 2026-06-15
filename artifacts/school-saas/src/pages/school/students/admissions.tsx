@@ -213,6 +213,7 @@ function RegistrationForm({
     academicSession: "",
     campus: "",
     classId: "",
+    classRollNo: "",
     section: "",
     studentName: "",
     gender: "Male",
@@ -302,6 +303,7 @@ function RegistrationForm({
       firstName,
       lastName,
       admissionNo:   formattedAdmissionNo,
+      classRollNo:   form.classRollNo    || null,
       classId:       form.classId       || null,
       gender:        form.gender        || null,
       dateOfBirth:   form.dateOfBirth   || null,
@@ -390,6 +392,13 @@ function RegistrationForm({
               <SelectTrigger><SelectValue placeholder="Select Class" /></SelectTrigger>
               <SelectContent>{classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
             </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Class Roll No</Label>
+            <div className="relative">
+              <Hash size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
+              <Input placeholder="e.g. 01" value={form.classRollNo} onChange={f("classRollNo")} className="pl-7" />
+            </div>
           </div>
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">Section</Label>

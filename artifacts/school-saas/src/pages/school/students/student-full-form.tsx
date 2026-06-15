@@ -50,6 +50,7 @@ export interface StudentFullFormProps {
 export function StudentFullEditForm({ initial, classes, onSave, onCancel, saving }: StudentFullFormProps) {
   const [form, setForm] = useState({
     admissionNo: initial.admissionNo ?? "",
+    classRollNo: (initial as any).classRollNo ?? "",
     classId: initial.classId ?? "",
     admissionDate: initial.enrolledAt ? initial.enrolledAt.slice(0, 10) : "",
     discount: "",
@@ -111,6 +112,7 @@ export function StudentFullEditForm({ initial, classes, onSave, onCancel, saving
       firstName,
       lastName,
       admissionNo: form.admissionNo || null,
+      classRollNo: form.classRollNo || null,
       classId: form.classId || null,
       gender: form.gender || null,
       dateOfBirth: form.dateOfBirth || null,
@@ -196,6 +198,13 @@ export function StudentFullEditForm({ initial, classes, onSave, onCancel, saving
             <div className="relative">
               <Hash size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
               <Input value={form.admissionNo} onChange={f("admissionNo")} className="pl-7" required />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Class Roll No</Label>
+            <div className="relative">
+              <Hash size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
+              <Input placeholder="e.g. 01" value={form.classRollNo} onChange={f("classRollNo")} className="pl-7" />
             </div>
           </div>
           <div className="space-y-1">

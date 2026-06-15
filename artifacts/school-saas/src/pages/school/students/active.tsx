@@ -558,6 +558,7 @@ export default function ActiveStudentsPage() {
                   <TableRow className="bg-[#1e3a5f] hover:bg-[#1e3a5f]">
                     <TableHead className="text-white">Student Name</TableHead>
                     <TableHead className="text-white">Adm/GR No</TableHead>
+                    <TableHead className="text-white">Roll No</TableHead>
                     <TableHead className="text-white">Class</TableHead>
                     <TableHead className="text-white">Gender</TableHead>
                     <TableHead className="text-white">Guardian</TableHead>
@@ -575,6 +576,7 @@ export default function ActiveStudentsPage() {
                         </div>
                       </TableCell>
                       <TableCell>{student.admissionNo ?? "-"}</TableCell>
+                      <TableCell>{(student as any).classRollNo ?? "-"}</TableCell>
                       <TableCell>{student.className ?? "-"}</TableCell>
                       <TableCell>{student.gender ?? "-"}</TableCell>
                       <TableCell>{student.guardianName ?? "-"}</TableCell>
@@ -602,7 +604,7 @@ export default function ActiveStudentsPage() {
                   ))}
                   {filtered.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                         No active students found
                       </TableCell>
                     </TableRow>

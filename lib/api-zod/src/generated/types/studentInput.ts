@@ -14,6 +14,8 @@ export interface StudentInput {
   /** @nullable */
   admissionNo?: string | null;
   /** @nullable */
+  classRollNo?: string | null;
+  /** @nullable */
   classId?: string | null;
   /** @nullable */
   gender?: string | null;

@@ -107,6 +107,7 @@ async function serializeStudent(schoolId: string, id: string) {
       lastName: studentsTable.lastName,
       email: studentsTable.email,
       admissionNo: studentsTable.admissionNo,
+      classRollNo: studentsTable.classRollNo,
       classId: studentsTable.classId,
       className: classesTable.name,
       gender: studentsTable.gender,
@@ -191,6 +192,7 @@ router.get("/students", requireRole("school_admin", "teacher"), async (req, res)
       lastName: studentsTable.lastName,
       email: studentsTable.email,
       admissionNo: studentsTable.admissionNo,
+      classRollNo: studentsTable.classRollNo,
       classId: studentsTable.classId,
       className: classesTable.name,
       gender: studentsTable.gender,
@@ -245,6 +247,7 @@ router.post("/students", async (req, res): Promise<void> => {
       lastName: b.lastName,
       email: b.email ?? null,
       admissionNo: b.admissionNo || nextAdmissionNo(),
+      classRollNo: (b as any).classRollNo ?? null,
       classId: b.classId ?? null,
       gender: b.gender ?? null,
       dateOfBirth: b.dateOfBirth
@@ -390,6 +393,7 @@ router.patch("/students/:studentId", async (req, res): Promise<void> => {
       lastName: b.lastName,
       email: b.email ?? null,
       admissionNo: b.admissionNo || undefined,
+      classRollNo: (b as any).classRollNo ?? null,
       classId: b.classId ?? null,
       gender: b.gender ?? null,
       dateOfBirth: b.dateOfBirth
