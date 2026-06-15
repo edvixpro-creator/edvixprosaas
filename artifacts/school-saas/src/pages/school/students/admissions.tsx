@@ -142,7 +142,6 @@ const ADM_TEMPLATE_HEADERS = [
   "Last Name *",
   "Gender",
   "Date of Birth",
-  "Admission No",
   "Class Name *",
   "Section",
   "Roll No",
@@ -163,7 +162,7 @@ function downloadAdmissionTemplate() {
   const headers = ADM_TEMPLATE_HEADERS;
   const sampleRow = [
     "Ahmed", "Khan", "Male", "2010-05-15",
-    "", "Class 1", "A", "01",
+    "Class 1", "A", "01",
     "Muhammad Khan", "35202-1234567-1", "03001234567", "active",
   ];
 
