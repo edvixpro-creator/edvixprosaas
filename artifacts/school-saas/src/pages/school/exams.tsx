@@ -17,7 +17,7 @@ import {
   useListSubjects, getListSubjectsQueryKey,
   useListTerms, getListTermsQueryKey,
   useCreateTerm,
-  useGetSchoolSummary, getGetSchoolSummaryQueryKey,
+  useGetMe, getGetMeQueryKey,
   type Exam,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -883,20 +883,21 @@ function ResultsTab() {
   const { data: results, isLoading } = useGetExamClassResults(examId, {
     query: { enabled: !!examId, queryKey: getGetExamClassResultsQueryKey(examId) },
   });
-  const { data: schoolSummary } = useGetSchoolSummary({ query: { queryKey: getGetSchoolSummaryQueryKey() } });
+  const { data: me } = useGetMe({ query: { queryKey: getGetMeQueryKey() } });
 
   const PRINT_COLS = [
-    { key: "no",      label: "#" },
-    { key: "rank",    label: "Rank" },
-    { key: "marks",   label: "Marks" },
-    { key: "pct",     label: "%" },
-    { key: "grade",   label: "Grade" },
-    { key: "result",  label: "Result" },
-    { key: "remarks", label: "Remarks" },
+    { key: "no",        label: "#" },
+    { key: "admission", label: "Admission #" },
+    { key: "rank",      label: "Rank" },
+    { key: "marks",     label: "Marks" },
+    { key: "pct",       label: "%" },
+    { key: "grade",     label: "Grade" },
+    { key: "result",    label: "Result" },
+    { key: "remarks",   label: "Remarks" },
   ] as const;
   type PrintColKey = (typeof PRINT_COLS)[number]["key"];
   const [printCols, setPrintCols] = useState<Set<PrintColKey>>(
-    new Set(["no", "rank", "marks", "pct", "grade", "result", "remarks"])
+    new Set(["no", "admission", "rank", "marks", "pct", "grade", "result", "remarks"])
   );
   const [showPrintDialog, setShowPrintDialog] = useState(false);
 
@@ -906,47 +907,54 @@ function ResultsTab() {
   const doPrint = () => {
     if (!results) return;
     const has = (k: PrintColKey) => printCols.has(k);
+    // Column order: # | Adm# | Student | Rank | Marks | % | Grade | Result | Remarks
     const headerCells = [
+      has("no")        ? "<th>#</th>" : "",
+      has("admission") ? "<th>Adm #</th>" : "",
       "<th>Student</th>",
-      has("no")      ? "<th>#</th>" : "",
-      has("rank")    ? "<th>Rank</th>" : "",
-      has("marks")   ? `<th>Marks / ${results.maxMarks}</th>` : "",
-      has("pct")     ? "<th>%</th>" : "",
-      has("grade")   ? "<th>Grade</th>" : "",
-      has("result")  ? "<th>Result</th>" : "",
-      has("remarks") ? "<th>Remarks</th>" : "",
+      has("rank")      ? "<th>Rank</th>" : "",
+      has("marks")     ? `<th>Marks / ${results.maxMarks}</th>` : "",
+      has("pct")       ? "<th>%</th>" : "",
+      has("grade")     ? "<th>Grade</th>" : "",
+      has("result")    ? "<th>Result</th>" : "",
+      has("remarks")   ? "<th>Remarks</th>" : "",
     ].join("");
     const rows = (results.entries as any[]).map((e: any, i: number) => {
       const cells = [
+        has("no")        ? `<td>${i + 1}</td>` : "",
+        has("admission") ? `<td>${e.rollNumber ?? "—"}</td>` : "",
         `<td>${e.studentName}</td>`,
-        has("no")      ? `<td>${i + 1}</td>` : "",
-        has("rank")    ? `<td>${e.rank ?? "—"}</td>` : "",
-        has("marks")   ? `<td>${e.isAbsent ? "Absent" : (e.totalMarks ?? "—")}</td>` : "",
-        has("pct")     ? `<td>${e.isAbsent ? "—" : (e.percentage != null ? e.percentage + "%" : "—")}</td>` : "",
-        has("grade")   ? `<td>${e.grade ?? "—"}</td>` : "",
-        has("result")  ? `<td style="color:${e.isAbsent ? "#888" : e.isPass ? "green" : "red"}">${e.isAbsent ? "Absent" : e.isPass ? "Pass" : "Fail"}</td>` : "",
-        has("remarks") ? `<td>${e.teacherRemarks ?? "—"}</td>` : "",
+        has("rank")      ? `<td>${e.rank ?? "—"}</td>` : "",
+        has("marks")     ? `<td>${e.isAbsent ? "Absent" : (e.totalMarks ?? "—")}</td>` : "",
+        has("pct")       ? `<td>${e.isAbsent ? "—" : (e.percentage != null ? e.percentage + "%" : "—")}</td>` : "",
+        has("grade")     ? `<td>${e.grade ?? "—"}</td>` : "",
+        has("result")    ? `<td style="color:${e.isAbsent ? "#888" : e.isPass ? "green" : "red"}">${e.isAbsent ? "Absent" : e.isPass ? "Pass" : "Fail"}</td>` : "",
+        has("remarks")   ? `<td>${e.teacherRemarks ?? "—"}</td>` : "",
       ].join("");
       return `<tr>${cells}</tr>`;
     }).join("");
-    const schoolName = (schoolSummary as any)?.name ?? "";
-    const schoolAddr = (schoolSummary as any)?.address ?? "";
+    const schoolName = (me as any)?.activeSchoolName ?? "";
+    const schoolAddr = (me as any)?.activeSchoolAddress ?? "";
     const w = window.open("", "_blank");
     if (!w) return;
     w.document.write(`<html><head><title>Results — ${results.examName}</title><style>
-      body{font-family:Arial;padding:20px;font-size:12px}
-      .school-header{text-align:center;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:12px}
-      .school-header h1{margin:0 0 2px;font-size:18px}
+      body{font-family:Arial;padding:24px;font-size:12px}
+      .school-header{text-align:center;border-bottom:2px solid #222;padding-bottom:12px;margin-bottom:16px}
+      .school-header h1{margin:0 0 3px;font-size:22px;font-weight:800;letter-spacing:0.3px}
       .school-header p{margin:0;color:#555;font-size:11px}
-      h2{margin:10px 0 4px;font-size:14px}
+      .exam-title{font-size:15px;font-weight:700;margin:0 0 4px}
       .meta{margin:2px 0;color:#555;font-size:11px}
-      .stats{display:flex;gap:20px;margin:8px 0;font-size:11px;color:#555}
-      table{width:100%;border-collapse:collapse;margin-top:12px}
-      th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}
-      th{background:#f0f0f0;font-weight:600}
+      .stats{display:flex;gap:24px;margin:8px 0 12px;font-size:11px;color:#555;border-top:1px solid #eee;padding-top:8px}
+      table{width:100%;border-collapse:collapse;margin-top:4px}
+      th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}
+      th{background:#f4f4f4;font-weight:700;font-size:11px}
+      td{font-size:11px}
     </style></head><body>
-      ${schoolName ? `<div class="school-header"><h1>${schoolName}</h1>${schoolAddr ? `<p>${schoolAddr}</p>` : ""}</div>` : ""}
-      <h2>${results.examName}</h2>
+      <div class="school-header">
+        <h1>${schoolName || "School Name"}</h1>
+        ${schoolAddr ? `<p>${schoolAddr}</p>` : ""}
+      </div>
+      <p class="exam-title">${results.examName}</p>
       <p class="meta">Class: ${results.className ?? "—"}</p>
       <div class="stats">
         <span>Max Marks: <b>${results.maxMarks}</b></span>
@@ -1056,8 +1064,9 @@ function ResultsTab() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8">#</TableHead>
-                  <TableHead className="w-14">Rank</TableHead>
+                  <TableHead className="w-24">Adm #</TableHead>
                   <TableHead>Student</TableHead>
+                  <TableHead className="w-14">Rank</TableHead>
                   <TableHead>Marks</TableHead>
                   <TableHead>%</TableHead>
                   <TableHead>Grade</TableHead>
@@ -1069,13 +1078,14 @@ function ResultsTab() {
                 {(results.entries as any[]).map((e: any, idx: number) => (
                   <TableRow key={e.studentId}>
                     <TableCell className="text-muted-foreground text-sm">{idx + 1}</TableCell>
-                    <TableCell className="font-medium">{e.rank ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground text-sm">{e.rollNumber ?? "—"}</TableCell>
                     <TableCell className="font-medium">
                       <span className="inline-flex items-center gap-1.5">
                         {e.studentName}
                         <RemarkBadge studentId={e.studentId} />
                       </span>
                     </TableCell>
+                    <TableCell className="font-medium">{e.rank ?? "—"}</TableCell>
                     <TableCell>
                       {e.isAbsent
                         ? <Badge variant="outline" className="bg-yellow-50 text-yellow-700 text-xs">Absent</Badge>
