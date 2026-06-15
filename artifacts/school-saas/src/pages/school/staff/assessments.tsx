@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useListStaff, useListSchools } from "@workspace/api-client-react";
 import { useTheme } from "@/contexts/theme-context";
@@ -110,6 +110,7 @@ export default function StaffAssessmentsPage() {
   const [certSettingsOpen, setCertSettingsOpen] = useState(false);
   const [certForm,         setCertForm]         = useState<CertSettingsType>({ certTitle: "Certificate of Excellence", certBody: "This is to proudly certify that", signerName: "", signerDesignation: "Principal", backgroundImageBase64: null });
   const [savingCertSettings, setSavingCertSettings] = useState(false);
+  const certBgInputRef = useRef<HTMLInputElement>(null);
 
   // Staff list (existing hook)
   const { data: allStaff } = useListStaff();
@@ -1011,7 +1012,11 @@ export default function StaffAssessmentsPage() {
                   </div>
                 </div>
               ) : (
-                <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-200 rounded-xl bg-amber-50/50 hover:bg-amber-50 cursor-pointer py-6 transition-colors">
+                <button
+                  type="button"
+                  onClick={() => certBgInputRef.current?.click()}
+                  className="w-full flex flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-200 rounded-xl bg-amber-50/50 hover:bg-amber-50 cursor-pointer py-6 transition-colors"
+                >
                   <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center">
                     <FileText size={18} className="text-amber-600" />
                   </div>
@@ -1020,33 +1025,41 @@ export default function StaffAssessmentsPage() {
                     <p className="text-[11px] text-amber-600 mt-0.5">JPG / JPEG · Recommended: <strong>A4 Portrait — 794 × 1123 px</strong></p>
                     <p className="text-[10px] text-slate-400 mt-1">The certificate text will be overlaid on top</p>
                   </div>
-                  <input type="file" accept=".jpg,.jpeg" className="hidden" onChange={e => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = ev => {
-                      const img = new Image();
-                      img.onload = () => {
-                        const MAX_W = 794, MAX_H = 1123;
-                        let { width, height } = img;
-                        const ratio = Math.min(MAX_W / width, MAX_H / height, 1);
-                        width  = Math.round(width  * ratio);
-                        height = Math.round(height * ratio);
-                        const canvas = document.createElement("canvas");
-                        canvas.width  = width;
-                        canvas.height = height;
-                        const ctx = canvas.getContext("2d")!;
-                        ctx.drawImage(img, 0, 0, width, height);
-                        const compressed = canvas.toDataURL("image/jpeg", 0.85);
-                        setCertForm(f => ({ ...f, backgroundImageBase64: compressed }));
-                      };
-                      img.src = ev.target?.result as string;
-                    };
-                    reader.readAsDataURL(file);
-                    e.target.value = "";
-                  }} />
-                </label>
+                </button>
               )}
+              <input
+                ref={certBgInputRef}
+                type="file"
+                accept="image/jpeg,image/jpg,.jpg,.jpeg"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = ev => {
+                    const img = new Image();
+                    img.onload = () => {
+                      const MAX_W = 794, MAX_H = 1123;
+                      let { width, height } = img;
+                      const ratio = Math.min(MAX_W / width, MAX_H / height, 1);
+                      width  = Math.round(width  * ratio);
+                      height = Math.round(height * ratio);
+                      const canvas = document.createElement("canvas");
+                      canvas.width  = width;
+                      canvas.height = height;
+                      const ctx = canvas.getContext("2d")!;
+                      ctx.drawImage(img, 0, 0, width, height);
+                      const compressed = canvas.toDataURL("image/jpeg", 0.85);
+                      setCertForm(f => ({ ...f, backgroundImageBase64: compressed }));
+                    };
+                    img.onerror = () => toast({ title: "Could not read image", variant: "destructive" });
+                    img.src = ev.target?.result as string;
+                  };
+                  reader.onerror = () => toast({ title: "Could not read file", variant: "destructive" });
+                  reader.readAsDataURL(file);
+                  e.target.value = "";
+                }}
+              />
             </div>
 
             {/* Live preview hint */}
