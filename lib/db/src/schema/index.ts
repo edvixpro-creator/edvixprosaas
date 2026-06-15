@@ -14,3 +14,4 @@ export * from "./curriculum";
 export * from "./user-management";
 export * from "./ptm";
 export * from "./front-desk";
+export * from "./staff-assessment";

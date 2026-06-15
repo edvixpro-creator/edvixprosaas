@@ -28,6 +28,7 @@ import JobPostingsPage from "@/pages/school/staff/recruitment/jobs";
 import ApplicationsPage from "@/pages/school/staff/recruitment/applications";
 import InterviewsPage from "@/pages/school/staff/recruitment/interviews";
 import HRDashboardPage from "@/pages/school/staff/hr-dashboard";
+import StaffAssessmentsPage from "@/pages/school/staff/assessments";
 import GuardiansPage from "@/pages/school/guardians";
 import ClassesPage from "@/pages/school/classes";
 import SectionsPage from "@/pages/school/sections";
@@ -627,6 +628,7 @@ function ClerkProviderWithRoutes() {
             <Route path="/staff/recruitment/applications" component={() => <Layout><ApplicationsPage /></Layout>} />
             <Route path="/staff/recruitment/interviews" component={() => <Layout><InterviewsPage /></Layout>} />
             <Route path="/staff/settings/:section" component={({ params }: { params: { section: string } }) => <Layout><HRSettingSectionPage section={params.section} /></Layout>} />
+            <Route path="/staff/assessments" component={() => <Layout><StaffAssessmentsPage /></Layout>} />
             <Route path="/staff/settings" component={() => <Layout><StaffPage /></Layout>} />
 
             {/* Classes sub-routes */}

@@ -23,6 +23,7 @@ import ptmRouter from "./ptm";
 import assistantRouter from "./assistant";
 import performanceRouter from "./performance";
 import frontDeskRouter from "./front-desk";
+import staffAssessmentRouter from "./staff-assessment";
 import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -59,5 +60,6 @@ router.use(userManagementRouter);
 router.use(assistantRouter);
 router.use(performanceRouter);
 router.use(frontDeskRouter);
+router.use(staffAssessmentRouter);
 
 export default router;
