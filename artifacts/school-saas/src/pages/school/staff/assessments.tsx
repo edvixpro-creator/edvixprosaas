@@ -280,7 +280,7 @@ export default function StaffAssessmentsPage() {
           .score-val{font-size:37px;font-weight:900;color:${hasBg ? '#222' : '#92400e'};line-height:1}
           .score-lbl{font-size:9px;color:${hasBg ? '#444' : '#92400e'};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
           .spacer{flex:1}
-          .footer{padding-top:15px;border-top:1px solid ${footerBorder};margin-top:23px}
+          .footer{padding-top:15px;margin-top:23px}
         </style>
       </head><body>
         <div class="page">
@@ -899,7 +899,7 @@ export default function StaffAssessmentsPage() {
                       .score-val{font-size:28pt;font-weight:900;color:${hasBg ? '#222' : '#92400e'};line-height:1}
                       .score-lbl{font-size:7pt;color:${hasBg ? '#444' : '#92400e'};font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
                       .spacer{flex:1}
-                      .footer{padding-top:4mm;border-top:1px solid ${footerBorder};margin-top:6mm}
+                      .footer{padding-top:4mm;margin-top:6mm}
                       @media print{html,body{width:210mm}@page{size:A4 portrait;margin:0}}
                     </style></head><body>
                       <div class="page">
