@@ -1703,12 +1703,12 @@ function ResultsTab() {
                 <div>
                   <p className="font-semibold text-sm">{classOverview.className}</p>
                   <p className="text-xs text-muted-foreground">
-                    {classOverview.students.length} students · {classOverview.columns.length} subject{classOverview.columns.length !== 1 ? "s" : ""}
-                    {classOverview.columns.length > 0 && ` · Total: ${classOverview.columns.reduce((s, c) => s + c.maxMarks, 0)} marks`}
+                    {classOverview.students?.length ?? 0} students · {(classOverview.columns ?? []).length} subject{(classOverview.columns ?? []).length !== 1 ? "s" : ""}
+                    {(classOverview.columns ?? []).length > 0 && ` · Total: ${(classOverview.columns ?? []).reduce((s, c) => s + c.maxMarks, 0)} marks`}
                   </p>
                 </div>
               </div>
-              {classOverview.columns.length === 0 ? (
+              {(classOverview.columns ?? []).length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground text-sm">No marks entered yet for this class.</div>
               ) : (
                 <Table>
@@ -1716,14 +1716,14 @@ function ResultsTab() {
                     <TableRow>
                       <TableHead className="w-10 text-center">Roll</TableHead>
                       <TableHead className="min-w-40">Student</TableHead>
-                      {classOverview.columns.map(col => (
+                      {(classOverview.columns ?? []).map(col => (
                         <TableHead key={col.key} className="text-center min-w-20">
                           <div className="text-xs font-semibold leading-tight">{col.subjectName ?? col.examName}</div>
                           {col.subjectName && <div className="text-xs text-muted-foreground font-normal leading-tight">{col.examName}</div>}
                           <div className="text-xs text-muted-foreground font-normal">/{col.maxMarks}</div>
                         </TableHead>
                       ))}
-                      <TableHead className="text-center w-16 font-bold">Total<div className="text-xs font-normal text-muted-foreground">/{classOverview.columns.reduce((s, c) => s + c.maxMarks, 0)}</div></TableHead>
+                      <TableHead className="text-center w-16 font-bold">Total<div className="text-xs font-normal text-muted-foreground">/{(classOverview.columns ?? []).reduce((s, c) => s + c.maxMarks, 0)}</div></TableHead>
                       <TableHead className="text-center w-14">%age</TableHead>
                       <TableHead className="text-center w-14">Grade</TableHead>
                       <TableHead className="text-center w-14">Rank</TableHead>
@@ -1734,8 +1734,8 @@ function ResultsTab() {
                       <TableRow key={s.studentId}>
                         <TableCell className="text-center text-muted-foreground text-sm">{s.rollNo ?? (idx + 1)}</TableCell>
                         <TableCell className="font-medium text-sm">{s.studentName}</TableCell>
-                        {classOverview.columns.map(col => {
-                          const cr = s.columns[col.key];
+                        {(classOverview.columns ?? []).map(col => {
+                          const cr = s.columns?.[col.key];
                           if (!cr || !cr.hasEntry) return <TableCell key={col.key} className="text-center text-muted-foreground text-xs">—</TableCell>;
                           if (cr.isAbsent) return (
                             <TableCell key={col.key} className="text-center">
@@ -1758,8 +1758,8 @@ function ResultsTab() {
                     {/* Teacher Performance row */}
                     <TableRow className="bg-muted/40 font-semibold">
                       <TableCell className="text-xs text-muted-foreground" colSpan={2}>Teachers Performance (Avg %)</TableCell>
-                      {classOverview.columns.map(col => {
-                        const tp = classOverview.teacherPerf[col.key];
+                      {(classOverview.columns ?? []).map(col => {
+                        const tp = classOverview.teacherPerf?.[col.key];
                         return (
                           <TableCell key={col.key} className="text-center text-xs font-semibold">
                             {tp?.avgPct != null ? `${tp.avgPct}%` : "—"}
