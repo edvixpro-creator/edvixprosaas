@@ -2303,7 +2303,11 @@ export const ListExamsResponseItem = zod.object({
   "status": zod.string().nullish(),
   "venue": zod.string().nullish(),
   "duration": zod.number().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "startDate": zod.coerce.date().nullish(),
+  "endDate": zod.coerce.date().nullish(),
+  "resultDate": zod.coerce.date().nullish(),
+  "finalWeightage": zod.number().nullish()
 })
 export const ListExamsResponse = zod.array(ListExamsResponseItem)
 
@@ -2322,7 +2326,11 @@ export const CreateExamBody = zod.object({
   "status": zod.string().nullish(),
   "venue": zod.string().nullish(),
   "duration": zod.number().nullish(),
-  "description": zod.string().nullish()
+  "description": zod.string().nullish(),
+  "startDate": zod.coerce.date().nullish(),
+  "endDate": zod.coerce.date().nullish(),
+  "resultDate": zod.coerce.date().nullish(),
+  "finalWeightage": zod.number().nullish()
 })
 
 

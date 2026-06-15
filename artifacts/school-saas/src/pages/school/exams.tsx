@@ -98,22 +98,29 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   const { toast } = useToast();
   const types = category === "test" ? TEST_TYPES : TERM_EXAM_TYPES;
 
-  const [name, setName] = useState(exam?.name ?? "");
-  const [examType, setExamType] = useState(exam?.examType ?? "");
-  const [classId, setClassId] = useState(exam?.classId ?? "");
-  const [subjectId, setSubjectId] = useState(exam?.subjectId ?? "");
-  const [termId, setTermId] = useState(exam?.termId ?? "");
-  const [maxMarks, setMaxMarks] = useState(String(exam?.maxMarks ?? 100));
-  const [passingMarks, setPassingMarks] = useState(String(exam?.passingMarks ?? ""));
-  const [date, setDate] = useState(exam?.date ? new Date(exam.date).toISOString().slice(0, 10) : "");
-  const [status, setStatus] = useState(exam?.status ?? "draft");
-  const [venue, setVenue] = useState(exam?.venue ?? "");
-  const [duration, setDuration] = useState(String(exam?.duration ?? ""));
-  const [description, setDescription] = useState(exam?.description ?? "");
+  const toDateStr = (d: Date | string | null | undefined) =>
+    d ? new Date(d as string).toISOString().slice(0, 10) : "";
+
+  const [name,           setName]           = useState(exam?.name ?? "");
+  const [examType,       setExamType]       = useState(exam?.examType ?? "");
+  const [classId,        setClassId]        = useState(exam?.classId ?? "");
+  const [subjectId,      setSubjectId]      = useState(exam?.subjectId ?? "");
+  const [termId,         setTermId]         = useState(exam?.termId ?? "");
+  const [maxMarks,       setMaxMarks]       = useState(String(exam?.maxMarks ?? 100));
+  const [passingMarks,   setPassingMarks]   = useState(String(exam?.passingMarks ?? ""));
+  const [date,           setDate]           = useState(toDateStr(exam?.date));
+  const [status,         setStatus]         = useState(exam?.status ?? "draft");
+  const [venue,          setVenue]          = useState(exam?.venue ?? "");
+  const [duration,       setDuration]       = useState(String(exam?.duration ?? ""));
+  const [description,    setDescription]    = useState(exam?.description ?? "");
+  const [startDate,      setStartDate]      = useState(toDateStr((exam as any)?.startDate));
+  const [endDate,        setEndDate]        = useState(toDateStr((exam as any)?.endDate));
+  const [resultDate,     setResultDate]     = useState(toDateStr((exam as any)?.resultDate));
+  const [finalWeightage, setFinalWeightage] = useState(String((exam as any)?.finalWeightage ?? ""));
 
   const { data: classes } = useListClasses({ query: { queryKey: getListClassesQueryKey() } });
   const { data: subjects } = useListSubjects({ query: { queryKey: getListSubjectsQueryKey() } });
-  const { data: terms } = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
+  const { data: terms }   = useListTerms({ query: { queryKey: getListTermsQueryKey() } });
 
   const createExam = useCreateExam({
     mutation: {
@@ -144,15 +151,21 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
     setTermId(exam?.termId ?? "");
     setMaxMarks(String(exam?.maxMarks ?? 100));
     setPassingMarks(String(exam?.passingMarks ?? ""));
-    setDate(exam?.date ? new Date(exam.date).toISOString().slice(0, 10) : "");
+    setDate(toDateStr(exam?.date));
     setStatus(exam?.status ?? "draft");
     setVenue(exam?.venue ?? "");
     setDuration(String(exam?.duration ?? ""));
     setDescription(exam?.description ?? "");
+    setStartDate(toDateStr((exam as any)?.startDate));
+    setEndDate(toDateStr((exam as any)?.endDate));
+    setResultDate(toDateStr((exam as any)?.resultDate));
+    setFinalWeightage(String((exam as any)?.finalWeightage ?? ""));
   };
 
   const handleSubmit = () => {
     if (!name.trim()) { toast({ title: "Name is required", variant: "destructive" }); return; }
+    if (category === "test" && !startDate) { toast({ title: "Start Date is required", variant: "destructive" }); return; }
+    if (category === "test" && !endDate)   { toast({ title: "End Date is required", variant: "destructive" }); return; }
     const body = {
       name: name.trim(),
       category,
@@ -167,6 +180,10 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
       venue: venue || null,
       duration: duration ? Number(duration) : null,
       description: description || null,
+      startDate: startDate || null,
+      endDate: endDate || null,
+      resultDate: resultDate || null,
+      finalWeightage: finalWeightage ? Number(finalWeightage) : null,
     } as any;
     if (exam) {
       updateExam.mutate({ examId: exam.id, data: body });
@@ -175,11 +192,132 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
     }
   };
 
+  const isPending = createExam.isPending || updateExam.isPending;
+
+  /* ── TEST category form (matches screenshot layout) ─────── */
+  if (category === "test") {
+    return (
+      <Dialog open={open} onOpenChange={v => { if (!v) { resetForm(); onClose(); } }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{exam ? "Edit" : "New"} Test</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {/* Row 1: Class (wide) + Passing % */}
+            <div className="grid grid-cols-[1fr_180px] gap-3">
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Class <span className="text-xs">(leave blank for all classes)</span></Label>
+                <Select value={classId || "_none_"} onValueChange={v => setClassId(v === "_none_" ? "" : v)}>
+                  <SelectTrigger className="h-10"><SelectValue placeholder="" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none_">— All Classes —</SelectItem>
+                    {classes?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Passing %</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                    <GraduationCap size={14} />
+                  </span>
+                  <Input
+                    type="number" min={0} max={100}
+                    value={passingMarks}
+                    onChange={e => setPassingMarks(e.target.value)}
+                    placeholder="Passing Percentage"
+                    className="h-10 pl-8"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Final Weightage + Start Date + End Date */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Final Weightage %</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-bold">#</span>
+                  <Input
+                    type="number" min={0} max={100}
+                    value={finalWeightage}
+                    onChange={e => setFinalWeightage(e.target.value)}
+                    placeholder="Final Weightage %"
+                    className="h-10 pl-7"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Start Date <span className="text-red-500">*</span></Label>
+                <div className="relative">
+                  <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="h-10 pl-8" />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">End Date <span className="text-red-500">*</span></Label>
+                <div className="relative">
+                  <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="h-10 pl-8" />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 3: Term Name + Result Date */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Term Name <span className="text-red-500">*</span></Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-bold">#</span>
+                  <Input
+                    value={name}
+                    onChange={e => setName(e.target.value)}
+                    placeholder="Term Name"
+                    className="h-10 pl-7"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-sm text-muted-foreground">Result Date</Label>
+                <div className="relative">
+                  <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input type="date" value={resultDate} onChange={e => setResultDate(e.target.value)} className="h-10 pl-8" />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 4: Details */}
+            <div className="space-y-1">
+              <Label className="text-sm text-muted-foreground">Details</Label>
+              <Textarea
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                placeholder="About term..."
+                rows={4}
+                className="resize-y"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              onClick={handleSubmit}
+              disabled={isPending}
+              className="bg-green-500 hover:bg-green-600 text-white px-8"
+            >
+              {isPending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  /* ── TERM EXAM category form (original layout) ──────────── */
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) { resetForm(); onClose(); } }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{exam ? "Edit" : "New"} {category === "test" ? "Test" : "Term Exam"}</DialogTitle>
+          <DialogTitle>{exam ? "Edit" : "New"} Term Exam</DialogTitle>
         </DialogHeader>
         <div className="grid gap-3 py-2">
           <div className="grid grid-cols-2 gap-3">
@@ -263,7 +401,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => { resetForm(); onClose(); }}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={createExam.isPending || updateExam.isPending}>
+          <Button onClick={handleSubmit} disabled={isPending}>
             {exam ? "Save Changes" : "Create"}
           </Button>
         </DialogFooter>

@@ -617,6 +617,10 @@ async function serializeExam(schoolId: string, id: string) {
     venue: e.venue ?? null,
     duration: e.duration ?? null,
     description: e.description ?? null,
+    startDate: e.startDate ? new Date(e.startDate) : null,
+    endDate: e.endDate ? new Date(e.endDate) : null,
+    resultDate: e.resultDate ? new Date(e.resultDate) : null,
+    finalWeightage: e.finalWeightage ?? null,
   };
 }
 
@@ -660,6 +664,10 @@ router.post("/exams", async (req, res): Promise<void> => {
     venue: b.venue ?? null,
     duration: b.duration ?? null,
     description: b.description ?? null,
+    startDate: b.startDate ? (b.startDate as Date).toISOString().slice(0, 10) : null,
+    endDate: b.endDate ? (b.endDate as Date).toISOString().slice(0, 10) : null,
+    resultDate: b.resultDate ? (b.resultDate as Date).toISOString().slice(0, 10) : null,
+    finalWeightage: b.finalWeightage ?? null,
   }).returning();
   res.status(201).json(ListExamsResponse.element.parse(await serializeExam(ctx.schoolId!, e.id)));
 });
@@ -814,6 +822,10 @@ router.patch("/exams/:examId", async (req, res): Promise<void> => {
   if (b.venue !== undefined) upd.venue = b.venue ?? null;
   if (b.duration !== undefined) upd.duration = b.duration ?? null;
   if (b.description !== undefined) upd.description = b.description ?? null;
+  if (b.startDate !== undefined) upd.startDate = b.startDate ? (b.startDate as Date).toISOString().slice(0, 10) : null;
+  if (b.endDate !== undefined) upd.endDate = b.endDate ? (b.endDate as Date).toISOString().slice(0, 10) : null;
+  if (b.resultDate !== undefined) upd.resultDate = b.resultDate ? (b.resultDate as Date).toISOString().slice(0, 10) : null;
+  if (b.finalWeightage !== undefined) upd.finalWeightage = b.finalWeightage ?? null;
   const [updated] = await db.update(examsTable).set(upd)
     .where(and(eq(examsTable.schoolId, ctx.schoolId!), eq(examsTable.id, examId))).returning();
   if (!updated) { res.status(404).json({ error: "Exam not found" }); return; }

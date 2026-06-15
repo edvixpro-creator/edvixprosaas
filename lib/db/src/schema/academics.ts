@@ -94,6 +94,10 @@ export const examsTable = pgTable("exams", {
   venue: text("venue"),
   duration: integer("duration"),
   description: text("description"),
+  startDate: date("start_date", { mode: "string" }),
+  endDate: date("end_date", { mode: "string" }),
+  resultDate: date("result_date", { mode: "string" }),
+  finalWeightage: doublePrecision("final_weightage"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
