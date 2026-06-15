@@ -685,7 +685,7 @@ function MarksEntryTab() {
                 <SelectItem value="_none_">select an option</SelectItem>
                 {exams.length === 0 ? (
                   <div className="py-3 px-3 text-xs text-muted-foreground text-center">
-                    No exams found. Create exams in the Overview tab first.
+                    No exams found. Create exams in the Exams tab first.
                   </div>
                 ) : (
                   exams.map(e => (
@@ -1516,6 +1516,7 @@ export default function ExamsPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
           <TabsTrigger value="overview" className="text-xs gap-1"><LayoutDashboard className="h-3.5 w-3.5" />Overview</TabsTrigger>
+          <TabsTrigger value="exams" className="text-xs gap-1"><ClipboardList className="h-3.5 w-3.5" />Exams</TabsTrigger>
           <TabsTrigger value="term-exams" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />Terms</TabsTrigger>
           <TabsTrigger value="marks-entry" className="text-xs gap-1"><ClipboardList className="h-3.5 w-3.5" />Marks Entry</TabsTrigger>
           <TabsTrigger value="results" className="text-xs gap-1"><BarChart2 className="h-3.5 w-3.5" />Results & Ranks</TabsTrigger>
@@ -1526,6 +1527,7 @@ export default function ExamsPage() {
         <Separator className="my-4" />
 
         <TabsContent value="overview"><OverviewTab onTabChange={setTab} /></TabsContent>
+        <TabsContent value="exams"><ExamListTab category="test" /></TabsContent>
         <TabsContent value="term-exams"><TermsManagementTab /></TabsContent>
         <TabsContent value="marks-entry"><MarksEntryTab /></TabsContent>
         <TabsContent value="results"><ResultsTab /></TabsContent>
