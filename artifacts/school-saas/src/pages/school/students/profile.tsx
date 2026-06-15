@@ -287,7 +287,9 @@ export default function StudentProfilePage({ studentId }: { studentId: string })
                     <TableRow key={s.id} className="hover:bg-blue-50/40 transition-colors">
                       <TableCell className="text-xs text-slate-400 font-medium">{i + 1}</TableCell>
                       <TableCell className="text-xs font-semibold text-blue-600">
-                        {s.firstName} {s.lastName}
+                        <span className="cursor-pointer hover:underline" onClick={() => navigate(`/students/active/${s.id}`)}>
+                          {s.firstName} {s.lastName}
+                        </span>
                       </TableCell>
                       <TableCell className="text-xs text-slate-500 font-mono">{s.admissionNo ?? "—"}</TableCell>
                       <TableCell className="text-xs text-slate-600">{s.className ?? "—"}</TableCell>
