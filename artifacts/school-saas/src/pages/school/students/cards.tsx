@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import {
   useListStudents,
   getListStudentsQueryKey,
@@ -13,21 +13,26 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
 import {
   Printer,
   Palette,
   CreditCard,
   LayoutTemplate,
   GraduationCap,
-  Phone,
-  MapPin,
-  Mail,
+  ImageIcon,
+  Trash2,
+  RectangleHorizontal,
+  RectangleVertical,
+  Upload,
 } from "lucide-react";
 import { formatDate } from "./student-status";
 
-/* ── Persistence ──────────────────────────────────────────── */
-const LS_KEY = "student_card_design_v2";
+/* ── Storage keys ─────────────────────────────────────────── */
+const LS_KEY    = "student_card_design_v3";
+const LS_BG_KEY = "student_card_bg_v3";
 
+/* ── Color presets ────────────────────────────────────────── */
 const COLOR_PRESETS = [
   { label: "Navy",    from: "#1e3a5f", to: "#0f2544" },
   { label: "Emerald", from: "#065f46", to: "#022c22" },
@@ -43,7 +48,13 @@ const COLOR_PRESETS = [
   { label: "Sky",     from: "#0c4a6e", to: "#082f49" },
 ];
 
+/* ── Types ────────────────────────────────────────────────── */
+type Orientation = "landscape" | "portrait";
+type BgTarget    = "front" | "back" | "both";
+type BackLayout  = "rules" | "contact" | "both";
+
 interface CardDesign {
+  orientation: Orientation;
   colorFrom: string;
   colorTo: string;
   cardTitle: string;
@@ -63,10 +74,13 @@ interface CardDesign {
   showMotto: boolean;
   showPrincipalLine: boolean;
   customBackText: string;
-  backLayout: "rules" | "contact" | "both";
+  backLayout: BackLayout;
+  bgOpacity: number;
+  bgTarget: BgTarget;
 }
 
 const DEFAULT: CardDesign = {
+  orientation: "landscape",
   colorFrom: "#1e3a5f",
   colorTo: "#0f2544",
   cardTitle: "Student Identity Card",
@@ -87,6 +101,8 @@ const DEFAULT: CardDesign = {
   showPrincipalLine: true,
   customBackText: "This card is the property of the school. If found, please return to the nearest school office.",
   backLayout: "both",
+  bgOpacity: 18,
+  bgTarget: "both",
 };
 
 function loadDesign(): CardDesign {
@@ -99,159 +115,22 @@ function loadDesign(): CardDesign {
 function saveDesign(d: CardDesign) {
   try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch {}
 }
-
-/* ── Card front component ─────────────────────────────────── */
-function CardFront({
-  student,
-  design,
-  schoolName,
-  logoUrl,
-  academicYear,
-  scale = 1,
-}: {
-  student: Student | null;
-  design: CardDesign;
-  schoolName: string;
-  logoUrl: string;
-  academicYear: string;
-  scale?: number;
-}) {
-  const initials = student
-    ? `${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase()
-    : "ST";
-
-  return (
-    <div
-      className="rounded-xl overflow-hidden shadow-lg shrink-0 select-none"
-      style={{
-        width: 340 * scale,
-        height: 214 * scale,
-        fontSize: 12 * scale,
-        background: "#fff",
-        border: "1px solid #e2e8f0",
-      }}
-    >
-      {/* Header */}
-      <div
-        className="flex items-center gap-2 px-3"
-        style={{
-          background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`,
-          height: 50 * scale,
-          padding: `${8 * scale}px ${12 * scale}px`,
-        }}
-      >
-        {design.showLogo && logoUrl && (
-          <img
-            src={logoUrl}
-            alt=""
-            className="rounded object-contain shrink-0"
-            style={{ width: 28 * scale, height: 28 * scale }}
-          />
-        )}
-        {design.showLogo && !logoUrl && (
-          <div
-            className="rounded flex items-center justify-center bg-white/20 text-white font-bold shrink-0"
-            style={{ width: 28 * scale, height: 28 * scale, fontSize: 11 * scale }}
-          >
-            <GraduationCap style={{ width: 16 * scale, height: 16 * scale }} />
-          </div>
-        )}
-        <div className="flex-1 min-w-0">
-          {design.showSchoolName && (
-            <p
-              className="text-white font-bold truncate leading-tight"
-              style={{ fontSize: 10 * scale }}
-            >
-              {schoolName || "School Name"}
-            </p>
-          )}
-          <p
-            className="text-white/80 truncate leading-tight"
-            style={{ fontSize: 8.5 * scale }}
-          >
-            {design.cardTitle}
-          </p>
-        </div>
-      </div>
-
-      {/* Body */}
-      <div
-        className="flex gap-3 bg-white"
-        style={{ padding: `${10 * scale}px ${12 * scale}px`, minHeight: 130 * scale }}
-      >
-        {/* Photo / initials */}
-        <div
-          className="shrink-0 rounded-lg flex items-center justify-center font-bold text-white"
-          style={{
-            width: 64 * scale,
-            height: 80 * scale,
-            background: `linear-gradient(135deg, ${design.colorFrom}cc, ${design.colorTo}cc)`,
-            fontSize: 18 * scale,
-          }}
-        >
-          {student?.photoUrl ? (
-            <img
-              src={student.photoUrl}
-              alt=""
-              className="w-full h-full object-cover rounded-lg"
-            />
-          ) : (
-            initials
-          )}
-        </div>
-
-        {/* Info */}
-        <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
-          <p
-            className="font-bold text-slate-800 leading-tight truncate"
-            style={{ fontSize: 11.5 * scale }}
-          >
-            {student ? `${student.firstName} ${student.lastName}` : "Student Name"}
-          </p>
-
-          {design.showAdmissionNo && (
-            <InfoRow scale={scale} label="Adm. No" value={student?.admissionNo ?? "ADM-0001"} color={design.colorFrom} />
-          )}
-          {design.showClass && (
-            <InfoRow scale={scale} label="Class" value={student?.className ?? "Class 1"} color={design.colorFrom} />
-          )}
-          {design.showSection && (
-            <InfoRow scale={scale} label="Section" value="A" color={design.colorFrom} />
-          )}
-          {design.showDOB && (
-            <InfoRow scale={scale} label="DOB" value={formatDate(student?.dateOfBirth) ?? "01 Jan 2010"} color={design.colorFrom} />
-          )}
-          {design.showGuardian && (
-            <InfoRow scale={scale} label="Father" value={student?.guardianName ?? "Guardian Name"} color={design.colorFrom} />
-          )}
-          {design.showGuardianPhone && (
-            <InfoRow scale={scale} label="Phone" value={student?.guardianPhone ?? "030X-XXXXXXX"} color={design.colorFrom} />
-          )}
-        </div>
-      </div>
-
-      {/* Footer */}
-      <div
-        className="flex items-center justify-between px-3"
-        style={{
-          background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`,
-          height: 24 * scale,
-          padding: `${4 * scale}px ${12 * scale}px`,
-        }}
-      >
-        {design.showAcademicYear && (
-          <p className="text-white/80 font-medium" style={{ fontSize: 8 * scale }}>
-            Academic Year: {academicYear || new Date().getFullYear()}
-          </p>
-        )}
-        <p className="text-white/60 ml-auto" style={{ fontSize: 7.5 * scale }}>
-          SchoolSphere
-        </p>
-      </div>
-    </div>
-  );
+function loadBg(): string {
+  try { return localStorage.getItem(LS_BG_KEY) ?? ""; } catch { return ""; }
+}
+function saveBg(v: string) {
+  try { localStorage.setItem(LS_BG_KEY, v); } catch {}
 }
 
+/* ── Shared card dimensions ───────────────────────────────── */
+function cardDims(orientation: Orientation, scale: number) {
+  if (orientation === "portrait") {
+    return { W: 214 * scale, H: 340 * scale };
+  }
+  return { W: 340 * scale, H: 214 * scale };
+}
+
+/* ── Helper components ────────────────────────────────────── */
 function InfoRow({ scale, label, value, color }: { scale: number; label: string; value: string; color: string }) {
   return (
     <div className="flex items-baseline gap-1 leading-tight">
@@ -265,145 +144,15 @@ function InfoRow({ scale, label, value, color }: { scale: number; label: string;
   );
 }
 
-/* ── Card back component ──────────────────────────────────── */
-function CardBack({
-  design,
-  schoolName,
-  logoUrl,
-  address,
-  phone,
-  email,
-  motto,
-  principalName,
-  scale = 1,
-}: {
-  design: CardDesign;
-  schoolName: string;
-  logoUrl: string;
-  address: string;
-  phone: string;
-  email: string;
-  motto: string;
-  principalName: string;
-  scale?: number;
-}) {
-  return (
-    <div
-      className="rounded-xl overflow-hidden shadow-lg shrink-0 select-none"
-      style={{
-        width: 340 * scale,
-        height: 214 * scale,
-        fontSize: 12 * scale,
-        background: "#fff",
-        border: "1px solid #e2e8f0",
-      }}
-    >
-      {/* Header */}
-      <div
-        className="flex items-center justify-center gap-2"
-        style={{
-          background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`,
-          height: 44 * scale,
-          padding: `${8 * scale}px ${12 * scale}px`,
-        }}
-      >
-        {design.showBackLogo && logoUrl && (
-          <img
-            src={logoUrl}
-            alt=""
-            className="rounded object-contain"
-            style={{ width: 22 * scale, height: 22 * scale }}
-          />
-        )}
-        <p
-          className="text-white font-bold truncate"
-          style={{ fontSize: 10.5 * scale }}
-        >
-          {schoolName || "School Name"}
-        </p>
-      </div>
-
-      {/* Body */}
-      <div
-        className="flex flex-col gap-1 bg-white flex-1"
-        style={{ padding: `${8 * scale}px ${12 * scale}px` }}
-      >
-        {(design.backLayout === "contact" || design.backLayout === "both") && (
-          <div className="space-y-0.5">
-            {design.showAddress && address && (
-              <BackInfoRow scale={scale} icon="📍" value={address} color={design.colorFrom} />
-            )}
-            {design.showSchoolPhone && phone && (
-              <BackInfoRow scale={scale} icon="📞" value={phone} color={design.colorFrom} />
-            )}
-            {design.showSchoolEmail && email && (
-              <BackInfoRow scale={scale} icon="✉️" value={email} color={design.colorFrom} />
-            )}
-            {design.showMotto && motto && (
-              <p
-                className="italic text-slate-500 mt-1"
-                style={{ fontSize: 8 * scale }}
-              >
-                "{motto}"
-              </p>
-            )}
-          </div>
-        )}
-
-        {(design.backLayout === "rules" || design.backLayout === "both") && design.customBackText && (
-          <div
-            className="rounded mt-1"
-            style={{
-              background: `${design.colorFrom}0d`,
-              borderLeft: `2.5px solid ${design.colorFrom}`,
-              padding: `${4 * scale}px ${6 * scale}px`,
-            }}
-          >
-            <p
-              className="text-slate-600 leading-relaxed"
-              style={{ fontSize: 7.5 * scale }}
-            >
-              {design.customBackText}
-            </p>
-          </div>
-        )}
-
-        {design.showPrincipalLine && (
-          <div
-            className="flex items-center justify-between mt-auto pt-1"
-            style={{ borderTop: `1px dashed #e2e8f0`, marginTop: 4 * scale }}
-          >
-            <div style={{ textAlign: "center" }}>
-              <div style={{ borderTop: `1px solid ${design.colorFrom}`, width: 80 * scale, marginBottom: 2 * scale }} />
-              <p className="text-slate-500" style={{ fontSize: 7 * scale }}>
-                {principalName ? `${principalName}` : "Principal"}
-              </p>
-            </div>
-            <div style={{ textAlign: "center" }}>
-              <div style={{ borderTop: `1px solid ${design.colorFrom}`, width: 80 * scale, marginBottom: 2 * scale }} />
-              <p className="text-slate-500" style={{ fontSize: 7 * scale }}>
-                Student Signature
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function BackInfoRow({ scale, icon, value, color }: { scale: number; icon: string; value: string; color: string }) {
+function BackInfoRow({ scale, icon, value }: { scale: number; icon: string; value: string }) {
   return (
     <div className="flex items-start gap-1">
-      <span style={{ fontSize: 8 * scale }}>{icon}</span>
-      <p className="text-slate-600 leading-tight" style={{ fontSize: 8.5 * scale }}>
-        {value}
-      </p>
+      <span style={{ fontSize: 8.5 * scale }}>{icon}</span>
+      <p className="text-slate-600 leading-tight" style={{ fontSize: 8.5 * scale }}>{value}</p>
     </div>
   );
 }
 
-/* ── Toggle row helper ────────────────────────────────────── */
 function ToggleRow({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
@@ -413,30 +162,363 @@ function ToggleRow({ id, label, checked, onChange }: { id: string; label: string
   );
 }
 
+/* ── Card Front ───────────────────────────────────────────── */
+function CardFront({
+  student, design, schoolName, logoUrl, academicYear, bgImage, scale = 1,
+}: {
+  student: Student | null;
+  design: CardDesign;
+  schoolName: string;
+  logoUrl: string;
+  academicYear: string;
+  bgImage: string;
+  scale?: number;
+}) {
+  const { W, H } = cardDims(design.orientation, scale);
+  const isPortrait = design.orientation === "portrait";
+  const showBg = bgImage && (design.bgTarget === "front" || design.bgTarget === "both");
+  const initials = student
+    ? `${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase()
+    : "ST";
+
+  if (isPortrait) {
+    const headerH   = 56 * scale;
+    const footerH   = 26 * scale;
+    const photoSize = 72 * scale;
+
+    return (
+      <div
+        className="rounded-xl overflow-hidden shadow-lg shrink-0 select-none relative"
+        style={{ width: W, height: H, fontSize: 12 * scale, border: "1px solid #e2e8f0", background: "#fff" }}
+      >
+        {showBg && (
+          <img src={bgImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            style={{ opacity: design.bgOpacity / 100 }} />
+        )}
+        {/* Header */}
+        <div className="relative flex flex-col items-center justify-center gap-0.5"
+          style={{ background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`, height: headerH, padding: `${6 * scale}px ${10 * scale}px` }}>
+          <div className="flex items-center gap-1.5">
+            {design.showLogo && (logoUrl
+              ? <img src={logoUrl} alt="" className="rounded object-contain shrink-0" style={{ width: 20 * scale, height: 20 * scale }} />
+              : <div className="rounded flex items-center justify-center bg-white/20" style={{ width: 20 * scale, height: 20 * scale }}>
+                  <GraduationCap style={{ width: 13 * scale, height: 13 * scale, color: "#fff" }} />
+                </div>
+            )}
+            {design.showSchoolName && (
+              <p className="text-white font-bold truncate leading-tight" style={{ fontSize: 10 * scale }}>
+                {schoolName || "School Name"}
+              </p>
+            )}
+          </div>
+          <p className="text-white/75 leading-tight" style={{ fontSize: 8 * scale }}>{design.cardTitle}</p>
+        </div>
+
+        {/* Body */}
+        <div className="relative flex flex-col items-center" style={{ padding: `${10 * scale}px ${10 * scale}px ${8 * scale}px` }}>
+          <div className="rounded-xl flex items-center justify-center font-bold text-white shrink-0 overflow-hidden"
+            style={{ width: photoSize, height: photoSize * 1.25, background: `linear-gradient(135deg, ${design.colorFrom}cc, ${design.colorTo}cc)`, fontSize: 22 * scale, marginBottom: 7 * scale }}>
+            {student?.photoUrl
+              ? <img src={student.photoUrl} alt="" className="w-full h-full object-cover" />
+              : initials}
+          </div>
+          <p className="font-bold text-slate-800 text-center leading-tight" style={{ fontSize: 12 * scale, marginBottom: 5 * scale }}>
+            {student ? `${student.firstName} ${student.lastName}` : "Student Name"}
+          </p>
+          <div className="w-full space-y-0.5">
+            {design.showAdmissionNo && <InfoRow scale={scale} label="Adm. No" value={student?.admissionNo ?? "ADM-0001"} color={design.colorFrom} />}
+            {design.showClass       && <InfoRow scale={scale} label="Class"   value={student?.className ?? "Class 1"} color={design.colorFrom} />}
+            {design.showSection     && <InfoRow scale={scale} label="Section" value="A" color={design.colorFrom} />}
+            {design.showDOB         && <InfoRow scale={scale} label="DOB"     value={formatDate(student?.dateOfBirth) ?? "01 Jan 2010"} color={design.colorFrom} />}
+            {design.showGuardian    && <InfoRow scale={scale} label="Father"  value={student?.guardianName ?? "Guardian"} color={design.colorFrom} />}
+            {design.showGuardianPhone && <InfoRow scale={scale} label="Phone" value={student?.guardianPhone ?? "030X-XXXXXXX"} color={design.colorFrom} />}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between"
+          style={{ background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`, height: footerH, padding: `${4 * scale}px ${10 * scale}px` }}>
+          {design.showAcademicYear && (
+            <p className="text-white/80" style={{ fontSize: 7.5 * scale }}>AY: {academicYear || new Date().getFullYear()}</p>
+          )}
+          <p className="text-white/50 ml-auto" style={{ fontSize: 7 * scale }}>SchoolSphere</p>
+        </div>
+      </div>
+    );
+  }
+
+  /* Landscape */
+  const headerH = 50 * scale;
+  const footerH = 24 * scale;
+  return (
+    <div
+      className="rounded-xl overflow-hidden shadow-lg shrink-0 select-none relative"
+      style={{ width: W, height: H, fontSize: 12 * scale, border: "1px solid #e2e8f0", background: "#fff" }}
+    >
+      {showBg && (
+        <img src={bgImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          style={{ opacity: design.bgOpacity / 100 }} />
+      )}
+      {/* Header */}
+      <div className="relative flex items-center gap-2"
+        style={{ background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`, height: headerH, padding: `${8 * scale}px ${12 * scale}px` }}>
+        {design.showLogo && (logoUrl
+          ? <img src={logoUrl} alt="" className="rounded object-contain shrink-0" style={{ width: 28 * scale, height: 28 * scale }} />
+          : <div className="rounded flex items-center justify-center bg-white/20 shrink-0" style={{ width: 28 * scale, height: 28 * scale }}>
+              <GraduationCap style={{ width: 16 * scale, height: 16 * scale, color: "#fff" }} />
+            </div>
+        )}
+        <div className="flex-1 min-w-0">
+          {design.showSchoolName && (
+            <p className="text-white font-bold truncate leading-tight" style={{ fontSize: 10 * scale }}>
+              {schoolName || "School Name"}
+            </p>
+          )}
+          <p className="text-white/80 truncate leading-tight" style={{ fontSize: 8.5 * scale }}>{design.cardTitle}</p>
+        </div>
+      </div>
+
+      {/* Body */}
+      <div className="relative flex gap-3"
+        style={{ padding: `${10 * scale}px ${12 * scale}px`, height: (H - headerH - footerH) }}>
+        <div className="shrink-0 rounded-lg flex items-center justify-center font-bold text-white overflow-hidden"
+          style={{ width: 64 * scale, height: 80 * scale, background: `linear-gradient(135deg, ${design.colorFrom}cc, ${design.colorTo}cc)`, fontSize: 18 * scale }}>
+          {student?.photoUrl
+            ? <img src={student.photoUrl} alt="" className="w-full h-full object-cover" />
+            : initials}
+        </div>
+        <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
+          <p className="font-bold text-slate-800 leading-tight truncate" style={{ fontSize: 11.5 * scale }}>
+            {student ? `${student.firstName} ${student.lastName}` : "Student Name"}
+          </p>
+          {design.showAdmissionNo && <InfoRow scale={scale} label="Adm. No" value={student?.admissionNo ?? "ADM-0001"} color={design.colorFrom} />}
+          {design.showClass       && <InfoRow scale={scale} label="Class"   value={student?.className ?? "Class 1"}    color={design.colorFrom} />}
+          {design.showSection     && <InfoRow scale={scale} label="Section" value="A"                                  color={design.colorFrom} />}
+          {design.showDOB         && <InfoRow scale={scale} label="DOB"     value={formatDate(student?.dateOfBirth) ?? "01 Jan 2010"} color={design.colorFrom} />}
+          {design.showGuardian    && <InfoRow scale={scale} label="Father"  value={student?.guardianName ?? "Guardian"}  color={design.colorFrom} />}
+          {design.showGuardianPhone && <InfoRow scale={scale} label="Phone" value={student?.guardianPhone ?? "030X-XXXXXXX"} color={design.colorFrom} />}
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between"
+        style={{ background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`, height: footerH, padding: `${4 * scale}px ${12 * scale}px` }}>
+        {design.showAcademicYear && (
+          <p className="text-white/80 font-medium" style={{ fontSize: 8 * scale }}>
+            Academic Year: {academicYear || new Date().getFullYear()}
+          </p>
+        )}
+        <p className="text-white/60 ml-auto" style={{ fontSize: 7.5 * scale }}>SchoolSphere</p>
+      </div>
+    </div>
+  );
+}
+
+/* ── Card Back ────────────────────────────────────────────── */
+function CardBack({
+  design, schoolName, logoUrl, address, phone, email, motto, principalName, bgImage, scale = 1,
+}: {
+  design: CardDesign;
+  schoolName: string;
+  logoUrl: string;
+  address: string;
+  phone: string;
+  email: string;
+  motto: string;
+  principalName: string;
+  bgImage: string;
+  scale?: number;
+}) {
+  const { W, H } = cardDims(design.orientation, scale);
+  const isPortrait = design.orientation === "portrait";
+  const showBg = bgImage && (design.bgTarget === "back" || design.bgTarget === "both");
+  const headerH = isPortrait ? 56 * scale : 44 * scale;
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden shadow-lg shrink-0 select-none relative"
+      style={{ width: W, height: H, fontSize: 12 * scale, border: "1px solid #e2e8f0", background: "#fff" }}
+    >
+      {showBg && (
+        <img src={bgImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          style={{ opacity: design.bgOpacity / 100 }} />
+      )}
+      {/* Header */}
+      <div className="relative flex items-center justify-center gap-2"
+        style={{ background: `linear-gradient(135deg, ${design.colorFrom}, ${design.colorTo})`, height: headerH, padding: `${8 * scale}px ${12 * scale}px` }}>
+        {design.showBackLogo && (logoUrl
+          ? <img src={logoUrl} alt="" className="rounded object-contain" style={{ width: 22 * scale, height: 22 * scale }} />
+          : null
+        )}
+        <p className="text-white font-bold truncate" style={{ fontSize: 10.5 * scale }}>
+          {schoolName || "School Name"}
+        </p>
+      </div>
+
+      {/* Body */}
+      <div className="relative flex flex-col gap-1"
+        style={{ padding: `${8 * scale}px ${12 * scale}px`, height: H - headerH }}>
+
+        {(design.backLayout === "contact" || design.backLayout === "both") && (
+          <div className="space-y-0.5">
+            {design.showAddress      && address && <BackInfoRow scale={scale} icon="📍" value={address} />}
+            {design.showSchoolPhone  && phone   && <BackInfoRow scale={scale} icon="📞" value={phone}   />}
+            {design.showSchoolEmail  && email   && <BackInfoRow scale={scale} icon="✉️" value={email}   />}
+            {design.showMotto        && motto   && (
+              <p className="italic text-slate-400 mt-0.5" style={{ fontSize: 7.5 * scale }}>"{motto}"</p>
+            )}
+          </div>
+        )}
+
+        {(design.backLayout === "rules" || design.backLayout === "both") && design.customBackText && (
+          <div className="rounded mt-1"
+            style={{ background: `${design.colorFrom}0d`, borderLeft: `2.5px solid ${design.colorFrom}`, padding: `${4 * scale}px ${6 * scale}px` }}>
+            <p className="text-slate-600 leading-relaxed" style={{ fontSize: 7.5 * scale }}>
+              {design.customBackText}
+            </p>
+          </div>
+        )}
+
+        {design.showPrincipalLine && (
+          <div className="flex items-end justify-between mt-auto"
+            style={{ borderTop: `1px dashed #e2e8f0`, paddingTop: 4 * scale }}>
+            <div className="text-center">
+              <div style={{ borderTop: `1px solid ${design.colorFrom}`, width: 80 * scale, marginBottom: 2 * scale }} />
+              <p className="text-slate-500" style={{ fontSize: 7 * scale }}>{principalName || "Principal"}</p>
+            </div>
+            <div className="text-center">
+              <div style={{ borderTop: `1px solid ${design.colorFrom}`, width: 80 * scale, marginBottom: 2 * scale }} />
+              <p className="text-slate-500" style={{ fontSize: 7 * scale }}>Student Signature</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Background uploader panel ────────────────────────────── */
+function BgUploadPanel({
+  bgImage, design, onUpload, onClear, onPatch,
+}: {
+  bgImage: string;
+  design: CardDesign;
+  onUpload: (b64: string) => void;
+  onClear: () => void;
+  onPatch: (p: Partial<CardDesign>) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => onUpload(reader.result as string);
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm space-y-3">
+      <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Background Image</p>
+
+      {/* Upload / clear */}
+      <div className="flex gap-2">
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="flex-1 flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl py-3 text-sm text-slate-500 hover:border-blue-300 hover:text-blue-600 transition-colors"
+        >
+          <Upload size={15} />
+          {bgImage ? "Replace Image" : "Upload Image"}
+        </button>
+        {bgImage && (
+          <button
+            onClick={onClear}
+            className="px-3 rounded-xl border border-slate-200 text-red-500 hover:bg-red-50 transition-colors"
+          >
+            <Trash2 size={15} />
+          </button>
+        )}
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+      </div>
+
+      {/* Preview thumbnail */}
+      {bgImage && (
+        <div className="relative rounded-xl overflow-hidden border border-slate-100 h-20">
+          <img src={bgImage} alt="Background" className="w-full h-full object-cover" />
+          <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+            <span className="text-white text-xs font-semibold bg-black/40 px-2 py-0.5 rounded-md">Preview</span>
+          </div>
+        </div>
+      )}
+
+      {/* Apply to */}
+      {bgImage && (
+        <>
+          <div>
+            <p className="text-[11px] text-slate-400 uppercase tracking-wide mb-1.5">Apply to</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(["front", "back", "both"] as BgTarget[]).map((t) => (
+                <button key={t} onClick={() => onPatch({ bgTarget: t })}
+                  className={`py-1.5 rounded-lg text-xs font-semibold border transition-all capitalize ${
+                    design.bgTarget === t
+                      ? "border-blue-500 bg-blue-50 text-blue-700"
+                      : "border-slate-200 text-slate-500 hover:border-slate-300"
+                  }`}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex justify-between items-center mb-1.5">
+              <p className="text-[11px] text-slate-400 uppercase tracking-wide">Opacity</p>
+              <span className="text-xs font-mono text-slate-500">{design.bgOpacity}%</span>
+            </div>
+            <Slider
+              min={5} max={60} step={1}
+              value={[design.bgOpacity]}
+              onValueChange={([v]) => onPatch({ bgOpacity: v })}
+              className="w-full"
+            />
+          </div>
+        </>
+      )}
+
+      {!bgImage && (
+        <p className="text-xs text-slate-400 text-center pb-1">
+          PNG, JPG, or WebP · appears behind the card body
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ── Main page ────────────────────────────────────────────── */
 export default function StudentCardsPage() {
   const { logoUrl: themeLogo } = useTheme();
-  const [design, setDesign] = useState<CardDesign>(loadDesign);
+  const [design, setDesign]   = useState<CardDesign>(loadDesign);
+  const [bgImage, setBgImage] = useState<string>(loadBg);
 
   const { data: students, isLoading } = useListStudents(
-    {},
-    { query: { queryKey: getListStudentsQueryKey({}) } },
+    {}, { query: { queryKey: getListStudentsQueryKey({}) } },
   );
   const { data: campusSetting } = useGetCampusSetting({
     query: { queryKey: getGetCampusSettingQueryKey() },
   });
 
-  const active = useMemo(() => (students ?? []).filter((s) => s.status === "active"), [students]);
+  const active        = useMemo(() => (students ?? []).filter((s) => s.status === "active"), [students]);
   const sampleStudent = active[0] ?? null;
 
-  const schoolName  = campusSetting?.name ?? "School Name";
-  const logoUrl     = campusSetting?.logoUrl ?? themeLogo ?? "";
-  const address     = campusSetting?.address ?? "";
-  const phone       = campusSetting?.phone ?? "";
-  const email       = campusSetting?.email ?? "";
-  const motto       = campusSetting?.motto ?? "";
+  const schoolName    = campusSetting?.name         ?? "School Name";
+  const logoUrl       = campusSetting?.logoUrl       ?? themeLogo ?? "";
+  const address       = campusSetting?.address       ?? "";
+  const phone         = campusSetting?.phone         ?? "";
+  const email         = campusSetting?.email         ?? "";
+  const motto         = campusSetting?.motto         ?? "";
   const principalName = campusSetting?.principalName ?? "";
-  const academicYear  = campusSetting?.academicYear ?? `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`;
+  const academicYear  = campusSetting?.academicYear  ?? `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`;
 
   function patch(partial: Partial<CardDesign>) {
     setDesign((prev) => {
@@ -445,6 +527,19 @@ export default function StudentCardsPage() {
       return next;
     });
   }
+
+  function handleBgUpload(b64: string) {
+    setBgImage(b64);
+    saveBg(b64);
+  }
+
+  function handleBgClear() {
+    setBgImage("");
+    saveBg("");
+  }
+
+  const sharedCardProps = { schoolName, logoUrl, academicYear, bgImage };
+  const sharedBackProps = { schoolName, logoUrl, address, phone, email, motto, principalName, bgImage };
 
   if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
 
@@ -465,7 +560,7 @@ export default function StudentCardsPage() {
         </button>
       </div>
 
-      {/* Designer + Preview */}
+      {/* Designer */}
       <Tabs defaultValue="front" className="print:hidden">
         <TabsList className="bg-slate-100 rounded-xl p-1 gap-1">
           <TabsTrigger value="front" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm flex items-center gap-1.5 px-4">
@@ -479,12 +574,35 @@ export default function StudentCardsPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* ── Front Design ────────────────────────────── */}
+        {/* ── Front Design ───────────────────────────── */}
         <TabsContent value="front" className="mt-4">
           <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6">
-            {/* Settings panel */}
             <div className="space-y-4">
-              {/* Color theme */}
+              {/* Orientation */}
+              <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-3">Card Orientation</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    { value: "landscape" as Orientation, label: "Landscape", Icon: RectangleHorizontal },
+                    { value: "portrait"  as Orientation, label: "Portrait",  Icon: RectangleVertical  },
+                  ] as const).map(({ value, label, Icon }) => (
+                    <button
+                      key={value}
+                      onClick={() => patch({ orientation: value })}
+                      className={`flex flex-col items-center justify-center gap-2 py-3 rounded-xl border-2 transition-all ${
+                        design.orientation === value
+                          ? "border-blue-500 bg-blue-50 text-blue-700"
+                          : "border-slate-200 text-slate-500 hover:border-slate-300"
+                      }`}
+                    >
+                      <Icon size={22} />
+                      <span className="text-xs font-semibold">{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Theme color */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3 shadow-sm">
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Theme Color</p>
                 <div className="grid grid-cols-6 gap-2">
@@ -496,74 +614,55 @@ export default function StudentCardsPage() {
                       className="w-8 h-8 rounded-lg transition-all hover:scale-110"
                       style={{
                         background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
-                        outline: design.colorFrom === c.from ? `2.5px solid #3b82f6` : "2px solid transparent",
+                        outline: design.colorFrom === c.from ? "2.5px solid #3b82f6" : "2px solid transparent",
                         outlineOffset: 2,
                       }}
                     />
                   ))}
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div>
-                    <Label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">From</Label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={design.colorFrom}
-                        onChange={(e) => patch({ colorFrom: e.target.value })}
-                        className="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5"
-                      />
-                      <Input
-                        value={design.colorFrom}
-                        onChange={(e) => patch({ colorFrom: e.target.value })}
-                        className="h-8 text-xs font-mono rounded-lg"
-                      />
+                  {[
+                    { key: "colorFrom" as const, label: "From", val: design.colorFrom },
+                    { key: "colorTo"   as const, label: "To",   val: design.colorTo   },
+                  ].map(({ key, label, val }) => (
+                    <div key={key}>
+                      <Label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">{label}</Label>
+                      <div className="flex items-center gap-2">
+                        <input type="color" value={val} onChange={(e) => patch({ [key]: e.target.value })}
+                          className="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5" />
+                        <Input value={val} onChange={(e) => patch({ [key]: e.target.value })}
+                          className="h-8 text-xs font-mono rounded-lg" />
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <Label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">To</Label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={design.colorTo}
-                        onChange={(e) => patch({ colorTo: e.target.value })}
-                        className="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5"
-                      />
-                      <Input
-                        value={design.colorTo}
-                        onChange={(e) => patch({ colorTo: e.target.value })}
-                        className="h-8 text-xs font-mono rounded-lg"
-                      />
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Header */}
+              {/* Background */}
+              <BgUploadPanel bgImage={bgImage} design={design} onUpload={handleBgUpload} onClear={handleBgClear} onPatch={patch} />
+
+              {/* Card header */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-2 shadow-sm">
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2">Card Header</p>
                 <div className="space-y-1">
                   <Label className="text-sm text-slate-600">Card Title</Label>
-                  <Input
-                    value={design.cardTitle}
-                    onChange={(e) => patch({ cardTitle: e.target.value })}
-                    className="h-8 text-sm rounded-lg"
-                    placeholder="Student Identity Card"
-                  />
+                  <Input value={design.cardTitle} onChange={(e) => patch({ cardTitle: e.target.value })}
+                    className="h-8 text-sm rounded-lg" placeholder="Student Identity Card" />
                 </div>
-                <ToggleRow id="showLogo" label="Show School Logo" checked={design.showLogo} onChange={(v) => patch({ showLogo: v })} />
+                <ToggleRow id="showLogo"       label="Show School Logo" checked={design.showLogo}       onChange={(v) => patch({ showLogo: v })} />
                 <ToggleRow id="showSchoolName" label="Show School Name" checked={design.showSchoolName} onChange={(v) => patch({ showSchoolName: v })} />
               </div>
 
               {/* Fields */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2">Student Fields</p>
-                <ToggleRow id="showAdmissionNo"   label="Admission No"    checked={design.showAdmissionNo}   onChange={(v) => patch({ showAdmissionNo: v })} />
-                <ToggleRow id="showClass"         label="Class"           checked={design.showClass}         onChange={(v) => patch({ showClass: v })} />
-                <ToggleRow id="showSection"       label="Section"         checked={design.showSection}       onChange={(v) => patch({ showSection: v })} />
-                <ToggleRow id="showDOB"           label="Date of Birth"   checked={design.showDOB}           onChange={(v) => patch({ showDOB: v })} />
-                <ToggleRow id="showGuardian"      label="Father / Guardian" checked={design.showGuardian}    onChange={(v) => patch({ showGuardian: v })} />
-                <ToggleRow id="showGuardianPhone" label="Guardian Phone"  checked={design.showGuardianPhone} onChange={(v) => patch({ showGuardianPhone: v })} />
-                <ToggleRow id="showAcademicYear"  label="Academic Year"   checked={design.showAcademicYear}  onChange={(v) => patch({ showAcademicYear: v })} />
+                <ToggleRow id="showAdmissionNo"   label="Admission No"      checked={design.showAdmissionNo}   onChange={(v) => patch({ showAdmissionNo: v })} />
+                <ToggleRow id="showClass"         label="Class"             checked={design.showClass}         onChange={(v) => patch({ showClass: v })} />
+                <ToggleRow id="showSection"       label="Section"           checked={design.showSection}       onChange={(v) => patch({ showSection: v })} />
+                <ToggleRow id="showDOB"           label="Date of Birth"     checked={design.showDOB}           onChange={(v) => patch({ showDOB: v })} />
+                <ToggleRow id="showGuardian"      label="Father / Guardian" checked={design.showGuardian}      onChange={(v) => patch({ showGuardian: v })} />
+                <ToggleRow id="showGuardianPhone" label="Guardian Phone"    checked={design.showGuardianPhone} onChange={(v) => patch({ showGuardianPhone: v })} />
+                <ToggleRow id="showAcademicYear"  label="Academic Year"     checked={design.showAcademicYear}  onChange={(v) => patch({ showAcademicYear: v })} />
               </div>
             </div>
 
@@ -571,33 +670,24 @@ export default function StudentCardsPage() {
             <div className="flex flex-col items-center gap-6">
               <div className="bg-slate-50 rounded-2xl p-8 border border-slate-100 w-full flex flex-col items-center gap-4">
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Card Front Preview</p>
-                <CardFront
-                  student={sampleStudent}
-                  design={design}
-                  schoolName={schoolName}
-                  logoUrl={logoUrl}
-                  academicYear={academicYear}
-                  scale={1.3}
-                />
+                <CardFront student={sampleStudent} design={design} {...sharedCardProps} scale={design.orientation === "portrait" ? 1.1 : 1.3} />
                 {!sampleStudent && (
                   <p className="text-xs text-slate-400">No active students — showing placeholder data</p>
                 )}
               </div>
-
-              <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 w-full text-center">
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 w-full text-center">
                 <p className="text-xs text-slate-400">
-                  <span className="font-semibold text-slate-600">{active.length}</span> active students will be printed ·
-                  Cards are credit-card sized (85.6 × 54 mm)
+                  <span className="font-semibold text-slate-600">{active.length}</span> active students ·{" "}
+                  {design.orientation === "portrait" ? "Portrait (54 × 85.6 mm)" : "Landscape (85.6 × 54 mm)"}
                 </p>
               </div>
             </div>
           </div>
         </TabsContent>
 
-        {/* ── Back Design ─────────────────────────────── */}
+        {/* ── Back Design ────────────────────────────── */}
         <TabsContent value="back" className="mt-4">
           <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6">
-            {/* Settings panel */}
             <div className="space-y-4">
               {/* Layout */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
@@ -605,18 +695,15 @@ export default function StudentCardsPage() {
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { value: "contact", label: "Contact Only" },
-                    { value: "rules",   label: "Rules Only" },
-                    { value: "both",    label: "Both" },
+                    { value: "rules",   label: "Rules Only"   },
+                    { value: "both",    label: "Both"         },
                   ].map((opt) => (
-                    <button
-                      key={opt.value}
-                      onClick={() => patch({ backLayout: opt.value as CardDesign["backLayout"] })}
+                    <button key={opt.value} onClick={() => patch({ backLayout: opt.value as BackLayout })}
                       className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all ${
                         design.backLayout === opt.value
                           ? "border-blue-500 bg-blue-50 text-blue-700"
                           : "border-slate-200 text-slate-500 hover:border-slate-300"
-                      }`}
-                    >
+                      }`}>
                       {opt.label}
                     </button>
                   ))}
@@ -625,13 +712,13 @@ export default function StudentCardsPage() {
 
               {/* School contact */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2">School Contact Info</p>
-                <ToggleRow id="showBackLogo"     label="Show Logo"         checked={design.showBackLogo}     onChange={(v) => patch({ showBackLogo: v })} />
-                <ToggleRow id="showAddress"      label="Show Address"      checked={design.showAddress}      onChange={(v) => patch({ showAddress: v })} />
-                <ToggleRow id="showSchoolPhone"  label="Show Phone"        checked={design.showSchoolPhone}  onChange={(v) => patch({ showSchoolPhone: v })} />
-                <ToggleRow id="showSchoolEmail"  label="Show Email"        checked={design.showSchoolEmail}  onChange={(v) => patch({ showSchoolEmail: v })} />
-                <ToggleRow id="showMotto"        label="Show Motto"        checked={design.showMotto}        onChange={(v) => patch({ showMotto: v })} />
-                <ToggleRow id="showPrincipalLine" label="Principal Signature Line" checked={design.showPrincipalLine} onChange={(v) => patch({ showPrincipalLine: v })} />
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2">School Info</p>
+                <ToggleRow id="showBackLogo"      label="Show Logo"              checked={design.showBackLogo}     onChange={(v) => patch({ showBackLogo: v })} />
+                <ToggleRow id="showAddress"       label="Show Address"           checked={design.showAddress}      onChange={(v) => patch({ showAddress: v })} />
+                <ToggleRow id="showSchoolPhone"   label="Show Phone"             checked={design.showSchoolPhone}  onChange={(v) => patch({ showSchoolPhone: v })} />
+                <ToggleRow id="showSchoolEmail"   label="Show Email"             checked={design.showSchoolEmail}  onChange={(v) => patch({ showSchoolEmail: v })} />
+                <ToggleRow id="showMotto"         label="Show Motto"             checked={design.showMotto}        onChange={(v) => patch({ showMotto: v })} />
+                <ToggleRow id="showPrincipalLine" label="Signature Lines"        checked={design.showPrincipalLine} onChange={(v) => patch({ showPrincipalLine: v })} />
               </div>
 
               {/* Custom text */}
@@ -640,8 +727,7 @@ export default function StudentCardsPage() {
                 <Textarea
                   value={design.customBackText}
                   onChange={(e) => patch({ customBackText: e.target.value })}
-                  className="text-sm rounded-lg resize-none"
-                  rows={4}
+                  className="text-sm rounded-lg resize-none" rows={4}
                   placeholder="Enter card rules or any custom text..."
                 />
               </div>
@@ -650,17 +736,7 @@ export default function StudentCardsPage() {
             {/* Live preview */}
             <div className="bg-slate-50 rounded-2xl p-8 border border-slate-100 flex flex-col items-center gap-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Card Back Preview</p>
-              <CardBack
-                design={design}
-                schoolName={schoolName}
-                logoUrl={logoUrl}
-                address={address}
-                phone={phone}
-                email={email}
-                motto={motto}
-                principalName={principalName}
-                scale={1.3}
-              />
+              <CardBack design={design} {...sharedBackProps} scale={design.orientation === "portrait" ? 1.1 : 1.3} />
               {!address && !phone && !email && (
                 <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
                   School contact info not set — update Campus Settings to populate these fields.
@@ -670,7 +746,7 @@ export default function StudentCardsPage() {
           </div>
         </TabsContent>
 
-        {/* ── Preview All ─────────────────────────────── */}
+        {/* ── Preview All ────────────────────────────── */}
         <TabsContent value="preview" className="mt-4">
           {active.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 py-20 text-center text-slate-400">
@@ -679,20 +755,12 @@ export default function StudentCardsPage() {
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-slate-500">
-                Showing front side for all <span className="font-semibold text-slate-700">{active.length}</span> active students.
-                Click <strong>Print All Cards</strong> to print.
+                <span className="font-semibold text-slate-700">{active.length}</span> active students ·{" "}
+                {design.orientation === "portrait" ? "Portrait" : "Landscape"} orientation
               </p>
               <div className="flex flex-wrap gap-4">
                 {active.map((s) => (
-                  <CardFront
-                    key={s.id}
-                    student={s}
-                    design={design}
-                    schoolName={schoolName}
-                    logoUrl={logoUrl}
-                    academicYear={academicYear}
-                    scale={0.88}
-                  />
+                  <CardFront key={s.id} student={s} design={design} {...sharedCardProps} scale={0.88} />
                 ))}
               </div>
             </div>
@@ -700,7 +768,7 @@ export default function StudentCardsPage() {
         </TabsContent>
       </Tabs>
 
-      {/* ── Print layout (hidden on screen) ─────────────────── */}
+      {/* Print layout */}
       <div className="hidden print:block">
         <style>{`
           @page { size: A4; margin: 10mm; }
@@ -711,28 +779,11 @@ export default function StudentCardsPage() {
           }
         `}</style>
         <div className="print-area">
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8mm", padding: "4mm" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6mm", padding: "4mm" }}>
             {active.map((s) => (
               <div key={s.id} style={{ pageBreakInside: "avoid", display: "flex", flexDirection: "column", gap: "2mm" }}>
-                <CardFront
-                  student={s}
-                  design={design}
-                  schoolName={schoolName}
-                  logoUrl={logoUrl}
-                  academicYear={academicYear}
-                  scale={0.88}
-                />
-                <CardBack
-                  design={design}
-                  schoolName={schoolName}
-                  logoUrl={logoUrl}
-                  address={address}
-                  phone={phone}
-                  email={email}
-                  motto={motto}
-                  principalName={principalName}
-                  scale={0.88}
-                />
+                <CardFront student={s} design={design} {...sharedCardProps} scale={0.88} />
+                <CardBack  design={design} {...sharedBackProps} scale={0.88} />
               </div>
             ))}
           </div>
