@@ -215,7 +215,7 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
       <Dialog open={open} onOpenChange={v => { if (!v) { resetForm(); onClose(); } }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{exam ? "Edit" : "New"} Test</DialogTitle>
+            <DialogTitle>{exam ? "Edit" : "New"} Term</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             {/* Row 1: Class multi-select + Passing % */}
@@ -639,6 +639,7 @@ function ExamListTab({ category }: { category: "test" | "term_exam" }) {
   const dialogs = (
     <>
       <ExamFormDialog
+        key={editExam?.id ?? "new"}
         open={formOpen}
         onClose={() => { setFormOpen(false); setEditExam(null); }}
         category={category}
