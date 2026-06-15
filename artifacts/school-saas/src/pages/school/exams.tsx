@@ -685,7 +685,7 @@ function MarksEntryTab() {
                 <SelectItem value="_none_">select an option</SelectItem>
                 {exams.length === 0 ? (
                   <div className="py-3 px-3 text-xs text-muted-foreground text-center">
-                    No exams found. Create exams in the Schedule tab first.
+                    No exams found. Create exams in the Overview tab first.
                   </div>
                 ) : (
                   exams.map(e => (
