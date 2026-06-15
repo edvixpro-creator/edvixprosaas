@@ -20,17 +20,18 @@ import {
   CreditCard,
   LayoutTemplate,
   GraduationCap,
-  ImageIcon,
   Trash2,
   RectangleHorizontal,
   RectangleVertical,
   Upload,
+  Check,
 } from "lucide-react";
 import { formatDate } from "./student-status";
 
 /* ── Storage keys ─────────────────────────────────────────── */
-const LS_KEY    = "student_card_design_v3";
-const LS_BG_KEY = "student_card_bg_v3";
+const LS_KEY       = "student_card_design_v3";
+const LS_BG_LS_KEY = "student_card_bg_landscape_v3";
+const LS_BG_PT_KEY = "student_card_bg_portrait_v3";
 
 /* ── Color presets ────────────────────────────────────────── */
 const COLOR_PRESETS = [
@@ -115,11 +116,17 @@ function loadDesign(): CardDesign {
 function saveDesign(d: CardDesign) {
   try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch {}
 }
-function loadBg(): string {
-  try { return localStorage.getItem(LS_BG_KEY) ?? ""; } catch { return ""; }
+function loadBgLandscape(): string {
+  try { return localStorage.getItem(LS_BG_LS_KEY) ?? ""; } catch { return ""; }
 }
-function saveBg(v: string) {
-  try { localStorage.setItem(LS_BG_KEY, v); } catch {}
+function loadBgPortrait(): string {
+  try { return localStorage.getItem(LS_BG_PT_KEY) ?? ""; } catch { return ""; }
+}
+function saveBgLandscape(v: string) {
+  try { localStorage.setItem(LS_BG_LS_KEY, v); } catch {}
+}
+function saveBgPortrait(v: string) {
+  try { localStorage.setItem(LS_BG_PT_KEY, v); } catch {}
 }
 
 /* ── Shared card dimensions ───────────────────────────────── */
@@ -397,15 +404,15 @@ function CardBack({
   );
 }
 
-/* ── Background uploader panel ────────────────────────────── */
-function BgUploadPanel({
-  bgImage, design, onUpload, onClear, onPatch,
+/* ── Single orientation bg upload slot ───────────────────── */
+function BgSlot({
+  label, icon, image, onUpload, onClear,
 }: {
-  bgImage: string;
-  design: CardDesign;
+  label: string;
+  icon: React.ReactNode;
+  image: string;
   onUpload: (b64: string) => void;
   onClear: () => void;
-  onPatch: (p: Partial<CardDesign>) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -419,41 +426,84 @@ function BgUploadPanel({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm space-y-3">
-      <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Background Image</p>
-
-      {/* Upload / clear */}
-      <div className="flex gap-2">
-        <button
-          onClick={() => fileRef.current?.click()}
-          className="flex-1 flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl py-3 text-sm text-slate-500 hover:border-blue-300 hover:text-blue-600 transition-colors"
-        >
-          <Upload size={15} />
-          {bgImage ? "Replace Image" : "Upload Image"}
-        </button>
-        {bgImage && (
-          <button
-            onClick={onClear}
-            className="px-3 rounded-xl border border-slate-200 text-red-500 hover:bg-red-50 transition-colors"
-          >
-            <Trash2 size={15} />
-          </button>
-        )}
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        {icon}
+        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
       </div>
-
-      {/* Preview thumbnail */}
-      {bgImage && (
-        <div className="relative rounded-xl overflow-hidden border border-slate-100 h-20">
-          <img src={bgImage} alt="Background" className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-            <span className="text-white text-xs font-semibold bg-black/40 px-2 py-0.5 rounded-md">Preview</span>
+      {image ? (
+        <div className="relative rounded-xl overflow-hidden border border-slate-100 h-16">
+          <img src={image} alt="" className="w-full h-full object-cover" />
+          <div className="absolute inset-0 flex items-center justify-end p-1.5">
+            <button
+              onClick={onClear}
+              className="rounded-lg bg-black/50 hover:bg-red-600 text-white p-1 transition-colors"
+            >
+              <Trash2 size={12} />
+            </button>
           </div>
         </div>
+      ) : (
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl py-3 text-xs text-slate-400 hover:border-blue-300 hover:text-blue-500 transition-colors"
+        >
+          <Upload size={13} /> Upload
+        </button>
       )}
+      {image && (
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="w-full flex items-center justify-center gap-1.5 text-xs text-blue-500 hover:text-blue-700 transition-colors"
+        >
+          <Upload size={12} /> Replace
+        </button>
+      )}
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+    </div>
+  );
+}
 
-      {/* Apply to */}
-      {bgImage && (
+/* ── Background uploader panel ────────────────────────────── */
+function BgUploadPanel({
+  bgLandscape, bgPortrait, design,
+  onUploadLandscape, onClearLandscape,
+  onUploadPortrait, onClearPortrait,
+  onPatch,
+}: {
+  bgLandscape: string;
+  bgPortrait: string;
+  design: CardDesign;
+  onUploadLandscape: (b64: string) => void;
+  onClearLandscape: () => void;
+  onUploadPortrait: (b64: string) => void;
+  onClearPortrait: () => void;
+  onPatch: (p: Partial<CardDesign>) => void;
+}) {
+  const hasAny = bgLandscape || bgPortrait;
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm space-y-3">
+      <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Background Images</p>
+
+      <div className="grid grid-cols-2 gap-3">
+        <BgSlot
+          label="Landscape"
+          icon={<RectangleHorizontal size={13} className="text-slate-400" />}
+          image={bgLandscape}
+          onUpload={onUploadLandscape}
+          onClear={onClearLandscape}
+        />
+        <BgSlot
+          label="Portrait"
+          icon={<RectangleVertical size={13} className="text-slate-400" />}
+          image={bgPortrait}
+          onUpload={onUploadPortrait}
+          onClear={onClearPortrait}
+        />
+      </div>
+
+      {hasAny && (
         <>
           <div>
             <p className="text-[11px] text-slate-400 uppercase tracking-wide mb-1.5">Apply to</p>
@@ -477,7 +527,7 @@ function BgUploadPanel({
               <span className="text-xs font-mono text-slate-500">{design.bgOpacity}%</span>
             </div>
             <Slider
-              min={5} max={60} step={1}
+              min={5} max={100} step={1}
               value={[design.bgOpacity]}
               onValueChange={([v]) => onPatch({ bgOpacity: v })}
               className="w-full"
@@ -486,9 +536,9 @@ function BgUploadPanel({
         </>
       )}
 
-      {!bgImage && (
+      {!hasAny && (
         <p className="text-xs text-slate-400 text-center pb-1">
-          PNG, JPG, or WebP · appears behind the card body
+          PNG, JPG, or WebP · each orientation has its own image
         </p>
       )}
     </div>
@@ -498,8 +548,9 @@ function BgUploadPanel({
 /* ── Main page ────────────────────────────────────────────── */
 export default function StudentCardsPage() {
   const { logoUrl: themeLogo } = useTheme();
-  const [design, setDesign]   = useState<CardDesign>(loadDesign);
-  const [bgImage, setBgImage] = useState<string>(loadBg);
+  const [design, setDesign]       = useState<CardDesign>(loadDesign);
+  const [bgLandscape, setBgLandscape] = useState<string>(loadBgLandscape);
+  const [bgPortrait,  setBgPortrait]  = useState<string>(loadBgPortrait);
 
   const { data: students, isLoading } = useListStudents(
     {}, { query: { queryKey: getListStudentsQueryKey({}) } },
@@ -528,18 +579,14 @@ export default function StudentCardsPage() {
     });
   }
 
-  function handleBgUpload(b64: string) {
-    setBgImage(b64);
-    saveBg(b64);
-  }
+  function handleBgUploadLandscape(b64: string) { setBgLandscape(b64); saveBgLandscape(b64); }
+  function handleBgClearLandscape()              { setBgLandscape(""); saveBgLandscape(""); }
+  function handleBgUploadPortrait(b64: string)   { setBgPortrait(b64);  saveBgPortrait(b64); }
+  function handleBgClearPortrait()               { setBgPortrait("");   saveBgPortrait(""); }
 
-  function handleBgClear() {
-    setBgImage("");
-    saveBg("");
-  }
-
-  const sharedCardProps = { schoolName, logoUrl, academicYear, bgImage };
-  const sharedBackProps = { schoolName, logoUrl, address, phone, email, motto, principalName, bgImage };
+  const activeBg      = design.orientation === "portrait" ? bgPortrait : bgLandscape;
+  const sharedCardProps = { schoolName, logoUrl, academicYear, bgImage: activeBg };
+  const sharedBackProps = { schoolName, logoUrl, address, phone, email, motto, principalName, bgImage: activeBg };
 
   if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
 
@@ -606,19 +653,26 @@ export default function StudentCardsPage() {
               <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3 shadow-sm">
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Theme Color</p>
                 <div className="grid grid-cols-6 gap-2">
-                  {COLOR_PRESETS.map((c) => (
-                    <button
-                      key={c.label}
-                      title={c.label}
-                      onClick={() => patch({ colorFrom: c.from, colorTo: c.to })}
-                      className="w-8 h-8 rounded-lg transition-all hover:scale-110"
-                      style={{
-                        background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
-                        outline: design.colorFrom === c.from ? "2.5px solid #3b82f6" : "2px solid transparent",
-                        outlineOffset: 2,
-                      }}
-                    />
-                  ))}
+                  {COLOR_PRESETS.map((c) => {
+                    const selected = design.colorFrom === c.from;
+                    return (
+                      <button
+                        key={c.label}
+                        title={c.label}
+                        onClick={() => patch({ colorFrom: c.from, colorTo: c.to })}
+                        className="w-8 h-8 rounded-lg transition-all hover:scale-110 relative flex items-center justify-center"
+                        style={{
+                          background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
+                          outline: selected ? "2.5px solid #3b82f6" : "2px solid transparent",
+                          outlineOffset: 2,
+                        }}
+                      >
+                        {selected && (
+                          <Check size={13} className="text-white drop-shadow" strokeWidth={3} />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   {[
@@ -639,7 +693,16 @@ export default function StudentCardsPage() {
               </div>
 
               {/* Background */}
-              <BgUploadPanel bgImage={bgImage} design={design} onUpload={handleBgUpload} onClear={handleBgClear} onPatch={patch} />
+              <BgUploadPanel
+                bgLandscape={bgLandscape}
+                bgPortrait={bgPortrait}
+                design={design}
+                onUploadLandscape={handleBgUploadLandscape}
+                onClearLandscape={handleBgClearLandscape}
+                onUploadPortrait={handleBgUploadPortrait}
+                onClearPortrait={handleBgClearPortrait}
+                onPatch={patch}
+              />
 
               {/* Card header */}
               <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-2 shadow-sm">
