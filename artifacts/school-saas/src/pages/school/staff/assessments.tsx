@@ -139,17 +139,32 @@ export default function StaffAssessmentsPage() {
 
   const saveCertSettings = async () => {
     setSavingCertSettings(true);
-    const res = await fetch("/api/staff-assessment/cert-settings", {
-      method: "PUT", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(certForm),
-    }).then(r => r.json());
-    if (res.certTitle || res.id) {
-      const merged = { certTitle: res.certTitle ?? certForm.certTitle, certBody: res.certBody ?? certForm.certBody, signerName: res.signerName ?? certForm.signerName, signerDesignation: res.signerDesignation ?? certForm.signerDesignation, backgroundImageBase64: res.backgroundImageBase64 ?? certForm.backgroundImageBase64 };
+    try {
+      const response = await fetch("/api/staff-assessment/cert-settings", {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(certForm),
+      });
+      const text = await response.text();
+      if (!response.ok) {
+        toast({ title: `Save failed (${response.status})`, description: text.slice(0, 120), variant: "destructive" });
+        setSavingCertSettings(false);
+        return;
+      }
+      const res = text ? JSON.parse(text) : {};
+      const merged = {
+        certTitle:             res.certTitle             ?? certForm.certTitle,
+        certBody:              res.certBody              ?? certForm.certBody,
+        signerName:            res.signerName            ?? certForm.signerName,
+        signerDesignation:     res.signerDesignation     ?? certForm.signerDesignation,
+        backgroundImageBase64: "backgroundImageBase64" in res ? res.backgroundImageBase64 : certForm.backgroundImageBase64,
+      };
       setCertSettings(merged);
       setCertForm(merged);
       setCertSettingsOpen(false);
       toast({ title: "Certificate settings saved" });
+    } catch (err) {
+      toast({ title: "Save failed", description: String(err), variant: "destructive" });
     }
     setSavingCertSettings(false);
   };
@@ -1009,7 +1024,24 @@ export default function StaffAssessmentsPage() {
                     const file = e.target.files?.[0];
                     if (!file) return;
                     const reader = new FileReader();
-                    reader.onload = ev => setCertForm(f => ({ ...f, backgroundImageBase64: ev.target?.result as string }));
+                    reader.onload = ev => {
+                      const img = new Image();
+                      img.onload = () => {
+                        const MAX_W = 794, MAX_H = 1123;
+                        let { width, height } = img;
+                        const ratio = Math.min(MAX_W / width, MAX_H / height, 1);
+                        width  = Math.round(width  * ratio);
+                        height = Math.round(height * ratio);
+                        const canvas = document.createElement("canvas");
+                        canvas.width  = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext("2d")!;
+                        ctx.drawImage(img, 0, 0, width, height);
+                        const compressed = canvas.toDataURL("image/jpeg", 0.85);
+                        setCertForm(f => ({ ...f, backgroundImageBase64: compressed }));
+                      };
+                      img.src = ev.target?.result as string;
+                    };
                     reader.readAsDataURL(file);
                     e.target.value = "";
                   }} />
