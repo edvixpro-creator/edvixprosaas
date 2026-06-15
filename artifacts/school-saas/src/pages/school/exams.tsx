@@ -1281,9 +1281,13 @@ function MarksEntryTab() {
       {loadedExamId && selectedExam && (
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="text-sm text-muted-foreground flex gap-4 flex-wrap">
-            <span>Max Marks: <strong className="text-foreground">{selectedExam.maxMarks}</strong></span>
+            <span>Max Marks: <strong className="text-foreground">{displayTotalMarks ?? selectedExam.maxMarks}</strong></span>
             {selectedExam.passingMarks != null && (
-              <span>Passing: <strong className="text-foreground">{selectedExam.passingMarks}</strong></span>
+              <span>Passing: <strong className="text-foreground">
+                {displayTotalMarks != null && selectedExam.maxMarks > 0
+                  ? Math.round((selectedExam.passingMarks / selectedExam.maxMarks) * displayTotalMarks)
+                  : selectedExam.passingMarks}
+              </strong></span>
             )}
             {selectedExam.className && (
               <span>Class: <strong className="text-foreground">{selectedExam.className}</strong></span>
