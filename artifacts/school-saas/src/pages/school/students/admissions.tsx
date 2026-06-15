@@ -13,6 +13,8 @@ import {
   getListSectionsQueryKey,
   useGetCampusSetting,
   getGetCampusSettingQueryKey,
+  useListGuardians,
+  getListGuardiansQueryKey,
 } from "@workspace/api-client-react";
 import type { Student } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,6 +45,19 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -318,6 +333,13 @@ function RegistrationForm({
   const lbl = (key: string, def: string) => fieldNames[key] || def;
 
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
+
+  const [familyOpen, setFamilyOpen] = useState(false);
+  const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
+
+  const { data: guardians = [] } = useListGuardians({
+    query: { queryKey: getListGuardiansQueryKey() },
+  });
 
   const renderCustomFields = (secId: string) => {
     const fields = customFields[secId] ?? [];
@@ -604,6 +626,58 @@ function RegistrationForm({
           <div>
             <p className="text-xs font-semibold text-orange-600 uppercase tracking-wide mb-3 border-l-2 border-orange-400 pl-2">Father Information</p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              {/* Select Family combobox — always shown */}
+              <div className="space-y-1 sm:col-span-4">
+                <Label className="text-xs text-muted-foreground">Select Family <span className="text-red-500">*</span></Label>
+                <Popover open={familyOpen} onOpenChange={setFamilyOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="w-full flex items-center justify-between rounded-md border border-input bg-background px-3 h-9 text-sm text-left hover:bg-accent/40 transition-colors"
+                    >
+                      <span className={selectedFamilyId ? "text-foreground" : "text-muted-foreground"}>
+                        {selectedFamilyId
+                          ? (() => {
+                              const g = guardians.find(x => x.id === selectedFamilyId);
+                              return g ? `Family #${g.familyNumber ?? "—"} — ${g.firstName} ${g.lastName}` : "Select a family…";
+                            })()
+                          : "Search a family by name or family number"}
+                      </span>
+                      <ChevronDown size={14} className="text-muted-foreground shrink-0 ml-2" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="p-0 w-[--radix-popover-trigger-width]" align="start" sideOffset={4}>
+                    <Command>
+                      <CommandInput placeholder="Search by name or family number…" />
+                      <CommandList>
+                        <CommandEmpty>No family found.</CommandEmpty>
+                        <CommandGroup>
+                          {guardians.map(g => (
+                            <CommandItem
+                              key={g.id}
+                              value={`${g.familyNumber ?? ""} ${g.firstName} ${g.lastName}`}
+                              onSelect={() => {
+                                setSelectedFamilyId(g.id);
+                                setFamilyOpen(false);
+                                setForm(p => ({
+                                  ...p,
+                                  fatherName: `${g.firstName} ${g.lastName}`,
+                                  fatherCnic: g.cnic ?? p.fatherCnic,
+                                  fatherMobile: g.phone ?? p.fatherMobile,
+                                }));
+                              }}
+                            >
+                              <span className="font-medium text-xs text-orange-600 mr-2">#{g.familyNumber ?? "—"}</span>
+                              {g.firstName} {g.lastName}
+                              {g.phone && <span className="ml-auto text-xs text-muted-foreground">{g.phone}</span>}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
               {fv("father", 0) && (
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs text-muted-foreground">Father Name <span className="text-red-500">*</span></Label>
