@@ -385,7 +385,7 @@ function ExamFormDialog({ open, onClose, onSaved, category, exam }: ExamFormProp
                     onClick={() => setStatus("closed")}
                     className={`flex-1 text-sm font-medium transition-colors ${status === "closed" ? "bg-red-500 text-white" : "bg-background text-muted-foreground hover:bg-accent"}`}
                   >
-                    Closed
+                    Completed
                   </button>
                 </div>
               </div>
