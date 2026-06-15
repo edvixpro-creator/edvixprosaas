@@ -722,9 +722,12 @@ function AppSidebar({ me, location }: { me: any; location: string }) {
     <Sidebar>
       <SidebarHeader className="p-0">
         {/* Software name bar */}
-        <div className="px-4 py-2.5 border-b border-sidebar-border">
+        <div className="px-4 py-2.5 border-b border-sidebar-border flex items-baseline gap-1.5">
           <span className="text-base font-black tracking-wider text-sidebar-foreground uppercase">
             EdvixPro
+          </span>
+          <span className="text-[10px] font-medium text-sidebar-foreground/50 tracking-normal normal-case">
+            v{localStorage.getItem("edvixpro_app_version") ?? "1.1.0"}
           </span>
         </div>
 

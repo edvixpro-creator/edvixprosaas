@@ -41,7 +41,7 @@ import {
   Plus, Pencil, Trash2, CheckCircle2, Receipt, Activity, BarChart3,
   ChevronRight, Layers, Eye, CreditCard, Building2, Banknote, X,
   Settings, University, ToggleLeft, ToggleRight, ImageIcon, Hash,
-  BadgeCheck, Globe,
+  BadgeCheck, Globe, Tag,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -171,6 +171,19 @@ export default function SubscriptionManagementPage() {
     setInvoiceInstructions(instructionsDraft);
     setInstructionsSaved(true);
     setTimeout(() => setInstructionsSaved(false), 2000);
+  }
+
+  const VERSION_KEY = "edvixpro_app_version";
+  const [appVersion, setAppVersion] = useState<string>(
+    () => localStorage.getItem(VERSION_KEY) ?? "1.1.0"
+  );
+  const [versionDraft, setVersionDraft] = useState<string>(appVersion);
+  const [versionSaved, setVersionSaved] = useState(false);
+  function saveVersion() {
+    localStorage.setItem(VERSION_KEY, versionDraft);
+    setAppVersion(versionDraft);
+    setVersionSaved(true);
+    setTimeout(() => setVersionSaved(false), 2000);
   }
 
   const [planDialog, setPlanDialog] = useState<null | { mode: "create" | "edit"; id?: string; form: PlanForm }>(null);
@@ -687,6 +700,33 @@ export default function SubscriptionManagementPage() {
 
         {/* ── SETTINGS ── */}
         <TabsContent value="settings" className="space-y-6">
+          {/* App Version */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
+            <div>
+              <h4 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                <Tag size={15} className="text-[#4f46e5]" /> App Version
+              </h4>
+              <p className="text-xs text-muted-foreground mt-0.5">Version number displayed next to the EdvixPro logo in the sidebar</p>
+            </div>
+            <Input
+              className="text-xs h-8 max-w-[160px] font-mono"
+              placeholder="e.g. 1.1.0"
+              value={versionDraft}
+              onChange={e => setVersionDraft(e.target.value)}
+            />
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] text-muted-foreground">Visible to all users in the sidebar header.</p>
+              <Button
+                size="sm"
+                className={`h-7 text-xs gap-1.5 transition-colors ${versionSaved ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#4f46e5] hover:bg-[#4338ca]"} text-white`}
+                onClick={saveVersion}
+                disabled={versionDraft === appVersion && !versionSaved}
+              >
+                {versionSaved ? <><CheckCircle2 size={11} /> Saved</> : "Save"}
+              </Button>
+            </div>
+          </div>
+
           {/* Invoice Instructions */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
             <div>
