@@ -1130,6 +1130,11 @@ router.post("/grades", async (req, res): Promise<void> => {
   const saveSubjectId = parsed.data.subjectId ?? null;
   for (const e of parsed.data.entries) {
     if (!validIds.has(e.studentId)) continue;
+    // Delete existing row for this exact (exam, student, subject) combo, then insert fresh
+    const deleteWhere = saveSubjectId
+      ? and(eq(gradesTable.examId, exam.id), eq(gradesTable.studentId, e.studentId), eq(gradesTable.subjectId!, saveSubjectId))
+      : and(eq(gradesTable.examId, exam.id), eq(gradesTable.studentId, e.studentId), sql`${gradesTable.subjectId} IS NULL`);
+    await db.delete(gradesTable).where(deleteWhere);
     await db.insert(gradesTable).values({
       schoolId: ctx.schoolId!,
       examId: exam.id,
@@ -1138,10 +1143,7 @@ router.post("/grades", async (req, res): Promise<void> => {
       marks: e.marks ?? null,
       isAbsent: e.isAbsent ?? false,
       teacherRemarks: e.teacherRemarks ?? null,
-    }).onConflictDoUpdate({
-      target: sql`(exam_id, student_id, COALESCE(subject_id, '00000000-0000-0000-0000-000000000000'::uuid))`,
-      set: { marks: e.marks ?? null, isAbsent: e.isAbsent ?? false, teacherRemarks: e.teacherRemarks ?? null },
-    } as any);
+    });
   }
   const students = exam.classId
     ? await db.select().from(studentsTable).where(eq(studentsTable.classId, exam.classId)).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName)
