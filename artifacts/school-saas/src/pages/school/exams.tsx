@@ -1426,16 +1426,17 @@ function ResultsTab() {
     }[];
     teacherPerf: Record<string, { avgPct: number | null }>;
   };
-  const { data: classOverview, isLoading: classOverviewLoading } = useQuery({
+  const { data: classOverview, isLoading: classOverviewLoading, isError: classOverviewError } = useQuery({
     queryKey: ["class-overview", rtFilterClass, fullClassExamId],
     queryFn: async () => {
       const params = new URLSearchParams({ classId: rtFilterClass });
       if (fullClassExamId) params.set("examId", fullClassExamId);
       const r = await fetch(`/api/exams/class-overview?${params}`);
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(await r.text());
       return r.json() as Promise<ClassOverviewData>;
     },
     enabled: showFullClass && !!rtFilterClass,
+    retry: 1,
   });
 
   const PRINT_COLS = [
@@ -1697,6 +1698,10 @@ function ResultsTab() {
         rtFilterClass ? (
           classOverviewLoading ? (
             <Skeleton className="h-64" />
+          ) : classOverviewError ? (
+            <div className="text-center py-12 text-red-500 border rounded-md border-dashed text-sm">
+              Failed to load class results. Please try again.
+            </div>
           ) : classOverview ? (
             <div className="border rounded-md bg-card overflow-x-auto">
               <div className="px-4 py-3 border-b flex items-center justify-between">
@@ -1730,7 +1735,7 @@ function ResultsTab() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {classOverview.students.map((s, idx) => (
+                    {(classOverview.students ?? []).map((s, idx) => (
                       <TableRow key={s.studentId}>
                         <TableCell className="text-center text-muted-foreground text-sm">{s.rollNo ?? (idx + 1)}</TableCell>
                         <TableCell className="font-medium text-sm">{s.studentName}</TableCell>

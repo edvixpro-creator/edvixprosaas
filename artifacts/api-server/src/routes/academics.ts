@@ -874,25 +874,44 @@ router.get("/exams/class-overview", async (req, res): Promise<void> => {
     .where(and(eq(classesTable.schoolId, schoolId), eq(classesTable.id, classId)));
   if (!cls) { res.status(404).json({ error: "Class not found" }); return; }
 
-  // All exams for this class (optionally filtered to one exam)
-  let examRows = await db.select().from(examsTable)
-    .where(and(eq(examsTable.schoolId, schoolId), eq(examsTable.classId, classId)))
-    .orderBy(examsTable.date);
-  if (filterExamId) examRows = examRows.filter(e => e.id === filterExamId);
-
-  const examIds = examRows.map(e => e.id);
-  const examById = new Map(examRows.map(e => [e.id, e]));
-
   // All students in class
   const students = await db.select().from(studentsTable)
     .where(and(eq(studentsTable.schoolId, schoolId), eq(studentsTable.classId, classId)))
     .orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.lastName);
 
-  // All grades for these exams
-  const allGrades = examIds.length > 0
+  const studentIds = students.map(s => s.id);
+
+  // Find ALL grades for these students (discovers exams entered via Marks Entry regardless of exam.classId)
+  let allGrades = studentIds.length > 0
     ? await db.select().from(gradesTable)
-        .where(and(eq(gradesTable.schoolId, schoolId), inArray(gradesTable.examId, examIds)))
+        .where(and(eq(gradesTable.schoolId, schoolId), inArray(gradesTable.studentId, studentIds)))
     : [];
+
+  // Collect all unique examIds from grades + exams directly linked to class
+  const directExamRows = await db.select().from(examsTable)
+    .where(and(eq(examsTable.schoolId, schoolId), eq(examsTable.classId, classId)))
+    .orderBy(examsTable.date);
+
+  const gradeExamIds = [...new Set(allGrades.map(g => g.examId))];
+  const directExamIds = directExamRows.map(e => e.id);
+  const allExamIds = [...new Set([...directExamIds, ...gradeExamIds])];
+
+  // Fetch all relevant exams
+  let examRows = allExamIds.length > 0
+    ? await db.select().from(examsTable)
+        .where(and(eq(examsTable.schoolId, schoolId), inArray(examsTable.id, allExamIds)))
+        .orderBy(examsTable.date)
+    : [];
+
+  // Apply optional single-exam filter
+  if (filterExamId) {
+    examRows = examRows.filter(e => e.id === filterExamId);
+    const filteredExamIds = new Set(examRows.map(e => e.id));
+    allGrades = allGrades.filter(g => filteredExamIds.has(g.examId));
+  }
+
+  const examIds = examRows.map(e => e.id);
+  const examById = new Map(examRows.map(e => [e.id, e]));
 
   // Collect all subject IDs (from exam.subjectId AND from grade.subjectId)
   const allSubjectIds = [...new Set([
