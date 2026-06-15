@@ -267,7 +267,7 @@ export default function AdmissionFormPage() {
           <Button variant="outline" size="sm" onClick={resetAll} className="gap-1.5 text-slate-600">
             <RotateCcw size={13} /> Reset
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setLocation("/school/students/admissions")} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => setLocation("/students/admissions")} className="gap-1.5">
             <Eye size={13} /> View Register
           </Button>
           <Button
