@@ -960,6 +960,7 @@ function MarksEntryTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [examId, setExamId] = useState("");
+  const [loadedExamId, setLoadedExamId] = useState(""); // only set when Load is pressed
   const [localMarks, setLocalMarks] = useState<Record<string, LocalEntry>>({});
   const [aiLoading, setAiLoading] = useState(false);
   const [customTotalMarks, setCustomTotalMarks] = useState<string>("");
@@ -997,13 +998,13 @@ function MarksEntryTab() {
     return true;
   }), [allExams, meFilterClass, meFilterSection, meFilterSubject]);
   const { data: roster, isLoading: rosterLoading } = useGetGradeRoster(
-    { examId },
-    { query: { enabled: !!examId, queryKey: getGetGradeRosterQueryKey({ examId }) } }
+    { examId: loadedExamId },
+    { query: { enabled: !!loadedExamId, queryKey: getGetGradeRosterQueryKey({ examId: loadedExamId }) } }
   );
   const saveGrades = useSaveGrades({
     mutation: {
       onSuccess: () => {
-        qc.invalidateQueries({ queryKey: getGetGradeRosterQueryKey({ examId }) });
+        qc.invalidateQueries({ queryKey: getGetGradeRosterQueryKey({ examId: loadedExamId }) });
         toast({ title: "Marks saved" });
       },
     },
@@ -1011,13 +1012,13 @@ function MarksEntryTab() {
   const generateRemarks = useGenerateExamAiRemarks({ mutation: {} });
 
   const entries = roster?.entries ?? [];
-  const selectedExam = exams?.find(e => e.id === examId);
+  const selectedExam = (allExams ?? []).find(e => e.id === loadedExamId);
   const displayTotalMarks = customTotalMarks !== "" ? Number(customTotalMarks) : (selectedExam?.maxMarks ?? null);
 
   useEffect(() => {
     setCustomTotalMarks("");
     setLocalMarks({});
-  }, [examId]);
+  }, [loadedExamId]);
 
   useEffect(() => {
     if (roster) {
@@ -1034,7 +1035,7 @@ function MarksEntryTab() {
   }, [roster]);
 
   const handleSave = () => {
-    if (!examId || !selectedExam) return;
+    if (!loadedExamId || !selectedExam) return;
     const exceeded = entries.filter(e => {
       const local = localMarks[e.studentId];
       if (local?.isAbsent) return false;
@@ -1051,7 +1052,7 @@ function MarksEntryTab() {
     }
     saveGrades.mutate({
       data: {
-        examId,
+        examId: loadedExamId,
         entries: entries.map(e => {
           const local = localMarks[e.studentId];
           return {
@@ -1120,6 +1121,7 @@ function MarksEntryTab() {
               setMeFilterSection("");
               setMeFilterSubject("");
               setExamId("");
+              setLoadedExamId("");
               setLocalMarks({});
               if (val) setSectionSelectOpen(true);
             }}>
@@ -1147,6 +1149,7 @@ function MarksEntryTab() {
               onValueChange={v => {
                 setMeFilterSection(v === "_all_" ? "" : v);
                 setExamId("");
+                setLoadedExamId("");
                 setLocalMarks({});
               }}
             >
@@ -1168,6 +1171,7 @@ function MarksEntryTab() {
             <Select value={meFilterSubject || "_all_"} onValueChange={v => {
               setMeFilterSubject(v === "_all_" ? "" : v);
               setExamId("");
+              setLoadedExamId("");
               setLocalMarks({});
             }}>
               <SelectTrigger className="h-10">
@@ -1185,7 +1189,7 @@ function MarksEntryTab() {
           {/* Select Exam */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-gray-600">Exam</label>
-            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLocalMarks({}); }}>
+            <Select value={examId || "_none_"} onValueChange={v => { setExamId(v === "_none_" ? "" : v); setLoadedExamId(""); setLocalMarks({}); }}>
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Select Exam" />
               </SelectTrigger>
@@ -1206,10 +1210,23 @@ function MarksEntryTab() {
             </Select>
           </div>
         </div>
+        {/* Load button */}
+        <div className="px-5 pb-4 flex items-center gap-3">
+          <Button
+            onClick={() => { if (examId) setLoadedExamId(examId); }}
+            disabled={!examId}
+            className="gap-2"
+          >
+            Load Results
+          </Button>
+          {!examId && (
+            <span className="text-sm text-muted-foreground">Select a class and exam first</span>
+          )}
+        </div>
       </div>
 
       {/* ── Action buttons + meta row ── */}
-      {examId && selectedExam && (
+      {loadedExamId && selectedExam && (
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="text-sm text-muted-foreground flex gap-4 flex-wrap">
             <span>Max Marks: <strong className="text-foreground">{selectedExam.maxMarks}</strong></span>
@@ -1246,7 +1263,7 @@ function MarksEntryTab() {
         </div>
       )}
 
-      {examId ? (
+      {loadedExamId ? (
         rosterLoading ? (
           <Skeleton className="h-64" />
         ) : entries.length === 0 ? (
