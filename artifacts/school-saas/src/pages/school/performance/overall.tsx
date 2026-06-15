@@ -362,8 +362,8 @@ function cellBg(pct: number | null, absent: boolean) {
 }
 
 
-const COL = { sr: 36, gr: 76, photo: 44, name: 148 };
-const STICKY_TOTAL = COL.sr + COL.gr + COL.photo + COL.name;
+const COL = { sr: 36, gr: 80, roll: 64, photo: 44, name: 148 };
+const STICKY_TOTAL = COL.sr + COL.gr + COL.roll + COL.photo + COL.name;
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 function firstOfMonthStr() { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); }
@@ -389,7 +389,8 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
 
   const FIXED_COLS = [
     { id: "sr", label: "Sr." },
-    { id: "gr", label: "G.R#" },
+    { id: "gr", label: "Adm#" },
+    { id: "roll", label: "Roll No" },
     { id: "photo", label: "Picture" },
     { id: "name", label: "Student Name" },
     { id: "total", label: "Total" },
@@ -465,7 +466,7 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
   const SO = useMemo(() => {
     let offset = 0;
     const r: Record<string, number> = {};
-    for (const id of ["sr", "gr", "photo", "name"] as const) {
+    for (const id of ["sr", "gr", "roll", "photo", "name"] as const) {
       r[id] = offset;
       if (showCol(id)) offset += COL[id];
     }
@@ -495,7 +496,8 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
     const headerRow = `
       <tr style="background:#f1f5f9;">
         ${showCol("sr") ? `<th style="padding:6px 4px;text-align:center;border:1px solid #cbd5e1;font-weight:600;font-size:10px;white-space:nowrap;">Sr.<br>No.</th>` : ""}
-        ${showCol("gr") ? `<th style="padding:6px 5px;text-align:left;border:1px solid #cbd5e1;font-weight:600;font-size:10px;white-space:nowrap;">G.R#</th>` : ""}
+        ${showCol("gr") ? `<th style="padding:6px 5px;text-align:left;border:1px solid #cbd5e1;font-weight:600;font-size:10px;white-space:nowrap;">Adm#</th>` : ""}
+        ${showCol("roll") ? `<th style="padding:6px 5px;text-align:left;border:1px solid #cbd5e1;font-weight:600;font-size:10px;white-space:nowrap;">Roll No</th>` : ""}
         ${showCol("photo") ? `<th style="padding:6px 4px;text-align:center;border:1px solid #cbd5e1;font-weight:600;font-size:10px;">📷</th>` : ""}
         ${showCol("name") ? `<th style="padding:6px 8px;text-align:left;border:1px solid #cbd5e1;min-width:110px;">
           <div style="font-weight:700;font-size:10px;">Students</div>
@@ -588,7 +590,8 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
 
       return `<tr>
         ${showCol("sr") ? `<td style="padding:6px 4px;text-align:center;border:1px solid #e5e7eb;background:${rowBg};color:#6b7280;font-weight:600;font-size:10px;">${idx + 1}</td>` : ""}
-        ${showCol("gr") ? `<td style="padding:6px 5px;border:1px solid #e5e7eb;background:${rowBg};color:#374151;font-size:10px;white-space:nowrap;">${student.classRollNo ?? "—"}</td>` : ""}
+        ${showCol("gr") ? `<td style="padding:6px 5px;border:1px solid #e5e7eb;background:${rowBg};color:#374151;font-size:10px;white-space:nowrap;">${student.admissionNo ?? "—"}</td>` : ""}
+        ${showCol("roll") ? `<td style="padding:6px 5px;border:1px solid #e5e7eb;background:${rowBg};color:#374151;font-size:10px;white-space:nowrap;">${student.classRollNo ?? "—"}</td>` : ""}
         ${photoCell}
         ${showCol("name") ? `<td style="padding:6px 8px;border:1px solid #e5e7eb;background:${rowBg};white-space:nowrap;">
           <div style="font-weight:600;color:#111827;font-size:11px;">${student.studentName}</div>
@@ -819,7 +822,8 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
             <thead style={{ position: "sticky", top: 0, zIndex: 30 }}>
               <tr style={{ background: "#f1f5f9", color: "#374151" }}>
                 {showCol("sr") && <th style={{ ...stickyCell(SO.sr, COL.sr, "#f1f5f9"), padding: "10px 6px", textAlign: "center", borderRight: "1px solid #e2e8f0", fontWeight: 600, fontSize: 11 }}>Sr.</th>}
-                {showCol("gr") && <th style={{ ...stickyCell(SO.gr, COL.gr, "#f1f5f9"), padding: "10px 8px", textAlign: "left", borderRight: "1px solid #e2e8f0", fontWeight: 600, fontSize: 11 }}>G.R#</th>}
+                {showCol("gr") && <th style={{ ...stickyCell(SO.gr, COL.gr, "#f1f5f9"), padding: "10px 8px", textAlign: "left", borderRight: "1px solid #e2e8f0", fontWeight: 600, fontSize: 11 }}>Adm#</th>}
+                {showCol("roll") && <th style={{ ...stickyCell(SO.roll, COL.roll, "#f1f5f9"), padding: "10px 8px", textAlign: "left", borderRight: "1px solid #e2e8f0", fontWeight: 600, fontSize: 11 }}>Roll No</th>}
                 {showCol("photo") && <th style={{ ...stickyCell(SO.photo, COL.photo, "#f1f5f9"), padding: "10px 4px", textAlign: "center", borderRight: "1px solid #e2e8f0", fontWeight: 600, fontSize: 11 }}>📷</th>}
                 {showCol("name") && <th style={{ ...stickyCell(SO.name, COL.name, "#f1f5f9"), padding: "10px 10px", textAlign: "left", borderRight: "1px solid #e2e8f0" }}>
                   <div style={{ fontWeight: 700, fontSize: 11 }}>Students</div>
@@ -893,7 +897,8 @@ export default function OverallPage({ onNavigateToAnalysis }: { onNavigateToAnal
                 return (
                   <tr key={student.studentId} style={{ borderBottom: "1px solid #f3f4f6" }}>
                     {showCol("sr") && <td style={{ ...stickyCell(SO.sr, COL.sr, rowBg), padding: "8px 4px", textAlign: "center", borderRight: "1px solid #f3f4f6", color: "#6b7280", fontWeight: 600 }}>{idx + 1}</td>}
-                    {showCol("gr") && <td style={{ ...stickyCell(SO.gr, COL.gr, rowBg), padding: "8px", borderRight: "1px solid #f3f4f6", color: "#374151", whiteSpace: "nowrap" }}>{student.classRollNo ?? "—"}</td>}
+                    {showCol("gr") && <td style={{ ...stickyCell(SO.gr, COL.gr, rowBg), padding: "8px", borderRight: "1px solid #f3f4f6", color: "#374151", whiteSpace: "nowrap" }}>{student.admissionNo ?? "—"}</td>}
+                {showCol("roll") && <td style={{ ...stickyCell(SO.roll, COL.roll, rowBg), padding: "8px", borderRight: "1px solid #f3f4f6", color: "#374151", whiteSpace: "nowrap" }}>{student.classRollNo ?? "—"}</td>}
                     {showCol("photo") && <td style={{ ...stickyCell(SO.photo, COL.photo, rowBg), padding: "6px 4px", textAlign: "center", borderRight: "1px solid #f3f4f6" }}>
                       {student.photoUrl
                         ? <img src={student.photoUrl} style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover", margin: "0 auto" }} alt="" />
