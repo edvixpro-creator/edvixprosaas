@@ -157,8 +157,11 @@ function ExamFormDialog({ open, onClose, category, exam }: ExamFormProps) {
   });
   const updateExam = useUpdateExam({
     mutation: {
-      onSuccess: () => {
-        qc.invalidateQueries({ queryKey: getListExamsQueryKey() });
+      onSuccess: (updated: any) => {
+        // Directly patch the cache so a 304 HTTP response doesn't hide the change
+        qc.setQueryData(getListExamsQueryKey(), (old: any) =>
+          Array.isArray(old) ? old.map((e: any) => e.id === updated.id ? updated : e) : old
+        );
         qc.invalidateQueries({ queryKey: getGetExamAnalyticsQueryKey() });
         onClose();
         toast({ title: "Exam updated" });
