@@ -266,7 +266,7 @@ router.get("/performance-missing", requireRole("school_admin"), async (req, res)
   const studentWhere = test.classId
     ? and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.classId, test.classId), eq(studentsTable.status, "active"))
     : and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.status, "active"));
-  const students = await db.select().from(studentsTable).where(studentWhere);
+  const students = await db.select().from(studentsTable).where(studentWhere).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.firstName);
   const results = await db.select({
     studentId: performanceResultsTable.studentId,
     marks: performanceResultsTable.marks,
@@ -337,7 +337,7 @@ router.get("/performance-overall", requireRole("school_admin"), async (req, res)
   const studentWhere = classId
     ? and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.classId, classId), eq(studentsTable.status, "active"))
     : and(eq(studentsTable.schoolId, ctx.schoolId!), eq(studentsTable.status, "active"));
-  const students = await db.select().from(studentsTable).where(studentWhere);
+  const students = await db.select().from(studentsTable).where(studentWhere).orderBy(sql`${studentsTable.classRollNo} ASC NULLS LAST`, studentsTable.firstName);
   const tests = await db.select().from(performanceTestsTable).where(eq(performanceTestsTable.schoolId, ctx.schoolId!));
   const results = await db.select().from(performanceResultsTable).where(eq(performanceResultsTable.schoolId, ctx.schoolId!));
   const testMap = new Map(tests.map(t => [t.id, t]));
