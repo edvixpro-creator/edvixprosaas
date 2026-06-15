@@ -993,7 +993,7 @@ function MarksEntryTab() {
       }
     }
     if (meFilterSection && (e as any).sectionId && (e as any).sectionId !== meFilterSection) return false;
-    if (meFilterSubject && e.subjectId && e.subjectId !== meFilterSubject) return false;
+    if (meFilterSubject && e.subjectId !== meFilterSubject) return false;
     return true;
   }), [allExams, meFilterClass, meFilterSection, meFilterSubject]);
   const { data: roster, isLoading: rosterLoading } = useGetGradeRoster(
