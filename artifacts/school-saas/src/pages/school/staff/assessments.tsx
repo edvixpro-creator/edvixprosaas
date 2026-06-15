@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useListStaff } from "@workspace/api-client-react";
+import { useListStaff, useListSchools } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -105,6 +105,10 @@ export default function StaffAssessmentsPage() {
 
   // Staff list (existing hook)
   const { data: allStaff } = useListStaff();
+
+  // School info for certificates
+  const { data: schools = [] } = useListSchools();
+  const school = schools[0] ?? { name: "School", logoUrl: null };
 
   // ── Fetch helpers ────────────────────────────────────────────────────────────
   const load = async () => {
@@ -544,7 +548,45 @@ export default function StaffAssessmentsPage() {
                   <Button size="sm" className="w-full mt-2 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white gap-1.5" onClick={() => {
                     const win = window.open("", "_blank");
                     if (!win) return;
-                    win.document.write(`<html><head><title>Certificate</title><style>body{font-family:Georgia,serif;text-align:center;padding:60px;background:#fffbeb}h1{font-size:42px;color:#92400e;margin-bottom:8px}h2{font-size:28px;color:#1e293b;margin:20px 0}p{font-size:16px;color:#64748b;margin:8px 0}.grade{font-size:48px;font-weight:900;color:#d97706;margin:24px 0}hr{border:2px solid #fcd34d;margin:30px auto;width:60%}</style></head><body><h1>🏆 Certificate of Excellence</h1><hr/><p style="font-size:18px">This is to certify that</p><h2>${staffName(a.staffId)}</h2><p>has achieved outstanding performance in</p><p style="font-size:20px;font-weight:bold;color:#1e293b">${cycleName(a.cycleId)}</p><div class="grade">${a.overallGrade}</div><p style="font-size:20px;font-weight:bold">${a.overallPercent?.toFixed(1)}%</p><hr/><p style="font-size:14px;color:#94a3b8">Issued on ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}</p></body></html>`);
+                    const logoHtml = school.logoUrl
+                      ? `<img src="${school.logoUrl}" alt="School Logo" style="height:72px;width:72px;object-fit:contain;margin:0 auto 10px;display:block;border-radius:50%;border:3px solid #fcd34d;" />`
+                      : `<div style="width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#d97706);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:28px;">🏆</div>`;
+                    win.document.write(`<!DOCTYPE html><html><head><title>Certificate — ${staffName(a.staffId)}</title><style>
+                      @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600&display=swap');
+                      *{box-sizing:border-box;margin:0;padding:0}
+                      body{font-family:'Inter',sans-serif;background:#fffbeb;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px}
+                      .cert{background:#fff;border:2px solid #fcd34d;border-radius:16px;padding:56px 64px;max-width:680px;width:100%;box-shadow:0 8px 40px rgba(217,119,6,0.12);position:relative;text-align:center}
+                      .cert::before{content:'';position:absolute;inset:10px;border:1px dashed #fde68a;border-radius:10px;pointer-events:none}
+                      .school-name{font-family:'Playfair Display',serif;font-size:15px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:3px;margin-bottom:28px}
+                      .badge{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:4px;padding:6px 20px;border-radius:20px;display:inline-block;margin-bottom:28px}
+                      .divider{border:none;border-top:2px solid #fde68a;margin:24px auto;width:50%}
+                      .certify-text{font-size:15px;color:#78716c;margin-bottom:10px}
+                      .staff-name{font-family:'Playfair Display',serif;font-size:34px;font-weight:900;color:#1c1917;margin:12px 0;line-height:1.2}
+                      .for-text{font-size:14px;color:#78716c;margin-bottom:6px}
+                      .cycle{font-size:18px;font-weight:600;color:#1c1917;margin-bottom:24px}
+                      .grade-wrap{display:inline-flex;align-items:center;gap:16px;background:#fffbeb;border:2px solid #fcd34d;border-radius:12px;padding:14px 32px;margin:8px 0 24px}
+                      .grade{font-family:'Playfair Display',serif;font-size:52px;font-weight:900;color:#d97706;line-height:1}
+                      .score{font-size:28px;font-weight:700;color:#92400e}
+                      .footer{font-size:12px;color:#a8a29e;margin-top:28px}
+                      @media print{body{background:#fff;padding:0}@page{margin:1cm}}
+                    </style></head><body>
+                      <div class="cert">
+                        ${logoHtml}
+                        <div class="school-name">${school.name}</div>
+                        <div class="badge">Certificate of Excellence</div>
+                        <hr class="divider"/>
+                        <p class="certify-text">This is to proudly certify that</p>
+                        <div class="staff-name">${staffName(a.staffId)}</div>
+                        <p class="for-text">has achieved outstanding performance in</p>
+                        <div class="cycle">${cycleName(a.cycleId)}</div>
+                        <div class="grade-wrap">
+                          <div class="grade">${a.overallGrade}</div>
+                          <div class="score">${a.overallPercent?.toFixed(1)}%</div>
+                        </div>
+                        <hr class="divider"/>
+                        <div class="footer">Issued by ${school.name} &nbsp;·&nbsp; ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"})}</div>
+                      </div>
+                    </body></html>`);
                     win.document.close();
                     win.print();
                   }}><FileText size={12} /> Print Certificate</Button>
