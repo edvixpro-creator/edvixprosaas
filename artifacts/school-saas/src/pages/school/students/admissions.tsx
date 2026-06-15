@@ -627,7 +627,7 @@ function RegistrationForm({
             <p className="text-xs font-semibold text-orange-600 uppercase tracking-wide mb-3 border-l-2 border-orange-400 pl-2">Father Information</p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               {/* Select Family combobox — always shown */}
-              <div className="space-y-1 sm:col-span-4">
+              <div className="space-y-1 sm:col-span-3">
                 <Label className="text-xs text-muted-foreground">Select Family <span className="text-red-500">*</span></Label>
                 <Popover open={familyOpen} onOpenChange={setFamilyOpen}>
                   <PopoverTrigger asChild>
@@ -639,7 +639,7 @@ function RegistrationForm({
                         {selectedFamilyId
                           ? (() => {
                               const g = guardians.find(x => x.id === selectedFamilyId);
-                              return g ? `Family #${g.familyNumber ?? "—"} — ${g.firstName} ${g.lastName}` : "Select a family…";
+                              return g ? `${g.firstName} ${g.lastName}` : "Select a family…";
                             })()
                           : "Search a family by name or family number"}
                       </span>
@@ -677,6 +677,20 @@ function RegistrationForm({
                     </Command>
                   </PopoverContent>
                 </Popover>
+              </div>
+              {/* Family Number — read-only, shown after selection */}
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Family Number</Label>
+                <div className="flex items-center gap-2 h-9 px-3 rounded-md border bg-gray-50 text-sm font-semibold text-[#1e3a5f]">
+                  <Hash size={13} className="text-muted-foreground shrink-0" />
+                  {selectedFamilyId
+                    ? (() => {
+                        const g = guardians.find(x => x.id === selectedFamilyId);
+                        return g?.familyNumber != null ? `F-${String(g.familyNumber).padStart(4, "0")}` : "—";
+                      })()
+                    : <span className="text-muted-foreground font-normal">Auto</span>
+                  }
+                </div>
               </div>
               {fv("father", 0) && (
               <div className="space-y-1 sm:col-span-2">
